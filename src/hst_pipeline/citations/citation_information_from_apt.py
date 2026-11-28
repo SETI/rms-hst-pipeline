@@ -1,7 +1,7 @@
 ##########################################################################################
 
 import re
-import xml.dom.minidom as md
+import defusedxml.minidom as md
 
 # This is how we find a date embedded inside a comment
 DATE_REGEX1 = re.compile(r' *--.*Submission.*[^0-9](19[7-9][0-9]|20[0-3][0-9])[^0-9].*')

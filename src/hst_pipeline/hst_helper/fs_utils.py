@@ -93,8 +93,8 @@ def get_context_products_path(proposal_id, testing=False):
     Returns:    <HST_BUNDLES>/hst_<nnnnn>-deliverable/tmp-context-products-<nnnnn>.json
     """
     formatted_proposal_id = get_formatted_proposal_id(proposal_id)
-    return (f'{get_program_dir_path(proposal_id, None, "bundles", testing)}'
-            f'/tmp-context-products-{formatted_proposal_id}.json')
+    program_dir = get_program_dir_path(proposal_id, None, 'bundles', testing)
+    return os.path.join(program_dir, f'tmp-context-products-{formatted_proposal_id}.json')
 
 def get_format_term(filename):
     """Return IPPPSSOOT for a given file name.
@@ -165,7 +165,7 @@ def file_md5(filepath):
     Returns:    the checksum of the given file.
     """
     chunk_size = 4096
-    hasher = md5()
+    hasher = md5(usedforsecurity=False)
     with open(filepath, 'rb') as f:
         while True:
             chunk = f.read(chunk_size)

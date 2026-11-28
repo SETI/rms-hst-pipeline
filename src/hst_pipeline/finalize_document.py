@@ -15,7 +15,7 @@ import os
 import pdslogger
 import re
 import shutil
-from xml.etree import ElementTree
+from defusedxml import ElementTree
 
 from hst_pipeline.hst_helper import (DOCUMENT_EXT,
                                      DOCUMENT_EXT_FOR_CITATION_INFO,

@@ -69,7 +69,8 @@ def is_proposal_file_retrieved(proposal_id, url, filepath, logger=None, now=None
 
     # Check if a proposal file is retrieved
     try:
-        resp = urllib.request.urlopen(url, timeout=600)
+        # bandit B310: url is always one of the https STScI or MAST URLs built above.
+        resp = urllib.request.urlopen(url, timeout=600)  # nosec B310
         new_contents = resp.read()
     except urllib.error.URLError as e:
         if isinstance(e.reason, timeout):

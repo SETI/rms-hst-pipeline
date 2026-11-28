@@ -11,7 +11,7 @@ import json
 import os
 import pdslogger
 import urllib.request
-from xml.etree import ElementTree
+from defusedxml import ElementTree
 
 from hst_pipeline.hst_helper.fs_utils import (get_context_products_path,
                                               get_deliverable_path)
@@ -51,7 +51,8 @@ def create_target_label(proposal_id, data_dict, logger=None):
         raise ValueError(f'Proposal id: {proposal_id} is not valid.')
 
     # Download the list of existing PDS4 target context product labels into pds_targ_list
-    with urllib.request.urlopen(PDS_URL) as response:
+    # bandit B310: PDS_URL is a fixed https URL, so no file: or custom scheme can reach it.
+    with urllib.request.urlopen(PDS_URL) as response:  # nosec B310
         html = response.read()
     soup = bs4.BeautifulSoup(html, 'html.parser')
     a_tags = soup.find_all('a')

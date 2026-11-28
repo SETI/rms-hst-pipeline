@@ -4,7 +4,8 @@
 
 import re
 import textwrap
-from xml.sax.saxutils import escape
+# bandit B406 is about parsing; escape() parses nothing.
+from xml.sax.saxutils import escape  # nosec B406
 from collections.abc import Iterable
 
 from .citation_information_from_apt import citation_information_from_apt
@@ -179,7 +180,7 @@ class Citation_Information:
             f.write('\n')
 
     @staticmethod
-    def create_from_file(filename, pipeline_version=None):
+    def create_from_file(filename):
 
         # Read the file and extract the key info
         filename_lc = filename.lower()
@@ -260,7 +261,7 @@ class Citation_Information:
                 + self.publication_year
                 + '.')
 
-    def abstract_formatted(self, width=80, indent=0, escaped=False):
+    def abstract_formatted(self, width=80, indent=0):
         """Abstract as a list of strings, formatted to insert into an XML file.
         """
 
