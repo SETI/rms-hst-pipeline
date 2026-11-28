@@ -374,14 +374,15 @@ request gate and run weekly by `.github/workflows/network-tests.yml`.
 
 | Workflow | Trigger | What it does |
 | -------- | ------- | ------------ |
-| `run-tests.yml` | Push, PR, weekly | Non-network tests on Linux and macOS across Python 3.12–3.15, plus coverage, docs, and packaging checks |
+| `run-tests.yml` | Push, PR, weekly | Non-network tests on Linux and macOS across Python 3.12–3.15, with coverage |
+| `run-lint.yml` | Push, PR, nightly | ruff, flake8, mypy, pyroma, bandit, vulture, PyMarkdown, and the docs build |
 | `network-tests.yml` | Weekly, manual | The MAST-dependent tests |
 | `audit.yml` | Weekly, manual | `pip-audit` against the dependency set |
 | `publish_to_pypi.yml` | GitHub release | Builds and publishes to PyPI |
 | `publish_to_test_pypi.yml` | Manual | Builds and publishes to Test PyPI |
 
-Linting is configured but not yet enforced; see the staged-in steps in `run-tests.yml`.
-The documentation build, the packaging check, and the Markdown lint are enforced today.
+The CI follows that of rms-oops; `scripts/run-all-checks.sh` runs the same checks
+locally.
 
 ### Releasing
 

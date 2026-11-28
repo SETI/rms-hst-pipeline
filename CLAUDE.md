@@ -68,11 +68,16 @@ caches in a source checkout of `rms-hst-targets`; they are deselected in CI alon
 
 ## Code style
 
-No linter or formatter is enforced. `[tool.ruff]` in `pyproject.toml` and `.flake8`
-describe the intended style, and the corresponding CI steps in
-`.github/workflows/run-tests.yml` are deliberately commented out until the code is clean
-enough to turn them on. The tests, the docs build, the packaging check, and the Markdown
-lint *are* enforced. Match the surrounding code:
+CI follows rms-oops. `.github/workflows/run-lint.yml` enforces ruff (the linter of
+record, `ruff check .`), flake8 (only the E12/E13 continuation-line checks, which ruff
+lacks), mypy (on `tests/` only, since `src/` has no annotations), pyroma `--min=10`,
+bandit on `src/`, vulture on `src/`, PyMarkdown, and the docs build
+(`sphinx -W -n -E`). `run-tests.yml` runs the tests. Their configuration is in
+`pyproject.toml` and `.flake8`, and `./scripts/run-all-checks.sh` runs the same checks
+locally. A bandit finding that is a false positive gets `# nosec <id>` on its line, with
+the reason in a comment of its own above it; bandit reads any words after `nosec` as
+test IDs. No formatter is used: `ruff format` would undo the column alignment. Match the
+surrounding code:
 
 - 90-column `####...` banner comment at the top of each module, with the module path and a one-line description
 - Single quotes for string literals; double quotes for docstrings or strings containing apostrophes
