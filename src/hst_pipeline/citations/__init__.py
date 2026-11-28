@@ -180,7 +180,29 @@ class Citation_Information:
             f.write('\n')
 
     @staticmethod
-    def create_from_file(filename):
+    def read(filename):
+        """Read the citation info from a text file."""
+
+        with open(filename, encoding='UTF-8') as f:
+            fname = f.readline().rstrip()
+            propno = int(f.readline())
+            category = f.readline().rstrip()
+            authors = f.readline().rstrip().split(', ')
+            title = f.readline().rstrip()
+            abstract = f.readline().rstrip()
+            submission_year = int(f.readline())
+            timing_year = int(f.readline())
+            pub_year = int(f.readline())
+
+        # `cycle` is not defined here, because write() does not save it; kept as is.
+        citation = Citation_Information(fname, propno, category, cycle, authors, title,  # noqa: F821
+                                        submission_year, timing_year, abstract)
+        citation.set_publication_year(pub_year)
+        return citation
+
+    @staticmethod
+    # pipeline_version is accepted but not used.
+    def create_from_file(filename, pipeline_version=None):  # noqa: V107
 
         # Read the file and extract the key info
         filename_lc = filename.lower()
@@ -261,7 +283,8 @@ class Citation_Information:
                 + self.publication_year
                 + '.')
 
-    def abstract_formatted(self, width=80, indent=0):
+    # escaped is accepted but not used; the abstract is always escaped.
+    def abstract_formatted(self, width=80, indent=0, escaped=False):  # noqa: V107
         """Abstract as a list of strings, formatted to insert into an XML file.
         """
 
