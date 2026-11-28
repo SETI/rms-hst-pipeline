@@ -43,12 +43,12 @@ jobs:
       #   run: |
       #     flake8 --select=E12,E13 src tests
       #
-      # Enabled: the docs build is clean today, so -W keeps it that way. docs/conf.py
-      # leaves nitpicky mode off, because the API carries no Sphinx-level documentation
-      # yet; turn it on there once the docstrings are converted.
+      # -W makes a warning fail the build; -n reports every cross-reference that
+      # resolves to nothing; -E rebuilds from scratch so a cached page cannot hide one.
+      # scripts/run-all-checks.sh --sphinx builds the same.
       - name: Sphinx
         run: |
-          sphinx-build -W -b html docs docs/_build
+          python -m sphinx -W -n -E -b html docs docs/_build/html
 
       # Packaging metadata is new here, so this one runs from the start: it is the check
       # that catches a malformed pyproject.toml before a release tries to publish.

@@ -62,11 +62,6 @@ intersphinx_mapping = {
     'astropy': ('https://docs.astropy.org/en/stable/', None),
 }
 
-# Not nitpicky yet. The API is undocumented in Sphinx terms, so turning this on now would
-# bury real problems under unresolved references. Enable it together with the Sphinx step
-# in .github/workflows/run-tests.yml.
-nitpicky = False
-
 myst_enable_extensions = [
     "colon_fence",
     "deflist",

@@ -14,7 +14,7 @@
 #   --coverage         Run the test suite with a coverage report
 #   --pyroma           Check the packaging metadata
 #   --markdown         Lint the Markdown files
-#   --sphinx           Build the documentation with warnings as errors
+#   --sphinx           Build the documentation as CI does (-W -n -E)
 #   --ruff             Run ruff (not yet enforced in CI; expect findings)
 #   --flake8-cont      Run the continuation-line indent check (not yet enforced)
 #   -h, --help         Show this help message
@@ -97,7 +97,7 @@ run_check() {
 [[ $RUN_COVERAGE -eq 1 ]] && run_check "Coverage"            "$PY" -m pytest -m "not network and not targets_data" --cov=src --cov-report=term-missing --cov-report=html "$PROJECT_ROOT/tests"
 [[ $RUN_PYROMA   -eq 1 ]] && run_check "Pyroma"              "$PY" -m pyroma "$PROJECT_ROOT"
 [[ $RUN_MARKDOWN -eq 1 ]] && run_check "PyMarkdown"          "$PY" -m pymarkdown scan "$PROJECT_ROOT/README.md" "$PROJECT_ROOT/CONTRIBUTING.md" "$PROJECT_ROOT/CLAUDE.md"
-[[ $RUN_SPHINX   -eq 1 ]] && run_check "Sphinx"               "$PY" -m sphinx -W -b html "$PROJECT_ROOT/docs" "$PROJECT_ROOT/docs/_build"
+[[ $RUN_SPHINX   -eq 1 ]] && run_check "Sphinx"               "$PY" -m sphinx -W -n -E -b html "$PROJECT_ROOT/docs" "$PROJECT_ROOT/docs/_build/html"
 [[ $RUN_RUFF     -eq 1 ]] && run_check "Ruff"                "$PY" -m ruff check "$PROJECT_ROOT/src" "$PROJECT_ROOT/tests"
 [[ $RUN_FLAKE8   -eq 1 ]] && run_check "Flake8 continuation" "$PY" -m flake8 --select=E12,E13 "$PROJECT_ROOT/src" "$PROJECT_ROOT/tests"
 
