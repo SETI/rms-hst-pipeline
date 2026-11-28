@@ -801,7 +801,7 @@ def fill_hst_dictionary(ref_hdulist, spt_hdulist, filepath='', logger=None):
     descs = []
     for k in range(0, 4):
         prefix = 'MT_LV' + ('' if k == '' else str(k)) + '_'
-        if not (prefix + '1') in spt_header:
+        if (prefix + '1') not in spt_header:
             continue
         desc = []
         for j in range(1, 10):

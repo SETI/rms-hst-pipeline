@@ -176,7 +176,6 @@ def test_get_target_id_from_label_existing(monkeypatch):
 def test_get_collection_label_data(monkeypatch, tmp_path, fake_logger):
     # Setup: minimal directory with one xml file, all DICTs empty
     proposal_id = '77777'
-    collection_name = 'col'
     formatted_id = '77777'
     if formatted_id in general_utils.TARG_ID_DICT:
         del general_utils.TARG_ID_DICT[formatted_id]

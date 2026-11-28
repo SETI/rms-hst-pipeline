@@ -1,7 +1,5 @@
 import os
 import shutil
-import tempfile
-import builtins
 import pytest
 from unittest import mock
 from hst_pipeline.hst_helper import fs_utils

@@ -6,7 +6,6 @@
 
 import os
 import pytest
-import shutil
 
 from hst_pipeline.product_labels import label_hst_fits_directories
 from .utils import (assert_golden_file_equal,

@@ -63,7 +63,7 @@ def run_full_process(proposal_ids=None, logger=None, run_forever=False, no_clean
                         or when the pipeline completes.
     """
     logger = logger or pdslogger.EasyLogger()
-    logger.info(f'Run pipeline')
+    logger.info('Run pipeline')
 
     if not db_exists():
         create_task_queue_table()
@@ -71,7 +71,7 @@ def run_full_process(proposal_ids=None, logger=None, run_forever=False, no_clean
         queue_cleanup_during_restart()
 
     if get_total_number_of_tasks() != 0:
-        logger.info(f'Resume pipeline with existing tasks')
+        logger.info('Resume pipeline with existing tasks')
 
     if proposal_ids is None:
         logger.info('Start pipeline with all available proposal ids')

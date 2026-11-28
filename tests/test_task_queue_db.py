@@ -1,7 +1,6 @@
 import os
 import datetime
 import tempfile
-import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from hst_pipeline.queue_manager import task_queue_db

@@ -1,7 +1,5 @@
 import pytest
 from unittest import mock
-import types
-import sys
 from astropy.table import Table
 from hst_pipeline.hst_helper import query_utils
 

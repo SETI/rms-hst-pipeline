@@ -179,26 +179,6 @@ class Citation_Information:
             f.write('\n')
 
     @staticmethod
-    def read(filename):
-        """Read the citation info from a text file."""
-
-        with open(filename, encoding='UTF-8') as f:
-            fname = f.readline().rstrip()
-            propno = int(f.readline())
-            category = f.readline().rstrip()
-            authors = f.readline().rstrip().split(', ')
-            title = f.readline().rstrip()
-            abstract = f.readline().rstrip()
-            submission_year = int(f.readline())
-            timing_year = int(f.readline())
-            pub_year = int(f.readline())
-
-        citation = Citation_Information(fname, propno, category, cycle, authors, title,
-                                        submission_year, timing_year, abstract)
-        citation.set_publication_year(pub_year)
-        return citation
-
-    @staticmethod
     def create_from_file(filename, pipeline_version=None):
 
         # Read the file and extract the key info

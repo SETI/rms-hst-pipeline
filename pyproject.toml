@@ -156,25 +156,36 @@ exclude_lines = [
   "raise NotImplementedError",
 ]
 
-# Linting is not yet enforced on this codebase; see .github/workflows/run-tests.yml.
-# This configuration describes the house style so that anyone running ruff by hand gets
-# results consistent with it, but no CI step reads it yet.
 [tool.ruff]
-target-version = "py311"
+target-version = "py312"
 line-length = 90
+# archive/ is frozen and follows the old PDART project's conventions; see CLAUDE.md.
 extend-exclude = ["archive"]
 
 [tool.ruff.format]
 quote-style = "single"
 
 [tool.ruff.lint]
+# Ruff is the linter of record for this repository: every check runs here except the
+# continuation-line indent range, which ruff implements no rule for and which `.flake8`
+# owns on its own. The rule set and the ignore list are those of rms-oops.
 select = ["E", "F", "W"]
+# The house style these protect is column-aligned assignments, imports, and trailing
+# comments. The continuation-line codes (E121, E122, E124, E126-E129, E131) are absent
+# because ruff implements no rule in the E121-E133 range; naming one here is an error
+# rather than a no-op. That range is the one pycodestyle family only flake8 can report,
+# and `.flake8` is where those codes are ignored instead.
+ignore = [
+  "E111", "E114", "E115", "E116", "E117",
+  "E201", "E202", "E203", "E211", "E221", "E222", "E225", "E226", "E227", "E228",
+  "E231", "E241", "E251", "E261", "E262", "E265", "E266", "E272",
+  "E302", "E303", "E305", "E402", "E501", "E741",
+  "W291", "W391",
+]
 
 [tool.ruff.lint.per-file-ignores]
-# F401/E402: __init__.py re-exports and interleaves imports with the assignments.
-"__init__.py" = ["F401", "E402"]
-# E501: expected-value tables in the tests stay aligned rather than wrapped.
-"tests/*" = ["E501"]
+# A package's __init__ re-exports the names its modules define.
+"__init__.py" = ["F401"]
 
 [tool.pymarkdown.plugins.md013]
 enabled = false

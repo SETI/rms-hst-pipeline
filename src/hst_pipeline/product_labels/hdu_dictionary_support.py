@@ -546,7 +546,6 @@ FIELD_FORMAT_CODES = {
     'F': 'f',
     'G': 'E',
     'I': 'd',
-    'I': 'd',
     'L': 's',
     'Z': 'x',
     'EN': 'E',

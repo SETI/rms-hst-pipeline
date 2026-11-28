@@ -10,8 +10,7 @@ from hst_pipeline.hst_helper import (PDS4_LIDVID,
                                      HST_LIDVID,
                                      DISP_LIDVID,
                                      LABEL_SUFFIX)
-from hst_pipeline.hst_helper.fs_utils import (create_col_dir_in_bundle,
-                                              get_formatted_proposal_id)
+from hst_pipeline.hst_helper.fs_utils import create_col_dir_in_bundle
 from hst_pipeline.hst_helper.general_utils import (create_collection_label,
                                                    create_csv,
                                                    get_mod_history_from_label)

@@ -1,8 +1,6 @@
 import tempfile
 import os
 import pytest
-from unittest import mock
-import xml.dom.minidom as md
 
 from hst_pipeline.citations.citation_information_from_apt import citation_information_from_apt
 from hst_pipeline.citations import Citation_Information

@@ -37,6 +37,16 @@ jobs:
       # arguments match scripts/run-all-checks.sh, which is authoritative; the pytest
       # suites belong to run-tests.yml and are not repeated here.
 
+      - name: Run ruff
+        run: |
+          python -m ruff check .
+
+      # Ruff implements no rule in the E121-E133 range, so the continuation-line
+      # indent checks come from flake8 and nothing else.
+      - name: Run flake8 (continuation-line checks only)
+        run: |
+          python -m flake8 --select=E12,E13 src tests
+
       - name: Run pyroma
         run: |
           python -m pyroma --min=10 .

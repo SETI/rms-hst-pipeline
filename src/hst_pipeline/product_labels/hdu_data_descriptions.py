@@ -140,7 +140,6 @@ EXTRA_DESCRIPTIONS = {
         'C3H': 'Table of information about the data in HDU[0].',
         'C4H': 'Table of information about the data quality mask in HDU[0].',
         'C5H': 'Table of information about the data in HDU[0].',
-        'C5H': 'Table of information about the data in HDU[0].',
         'CQH': 'Table of information about the data quality mask in HDU[0].',
         'D0H': 'Table of information about the data in HDU[0].',
         'Q0H': 'Table of information about the data quality mask in HDU[0].',

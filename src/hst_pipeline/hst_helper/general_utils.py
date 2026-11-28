@@ -266,7 +266,7 @@ def date_time_to_date(date_time):
     """
     try:
         idx = date_time.index('T')
-    except:
+    except Exception:
         raise ValueError('Failed to convert from date_time to date')
 
     return date_time[:idx]

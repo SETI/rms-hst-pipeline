@@ -7,9 +7,7 @@
 import pytest
 import shutil
 import tempfile
-import os
 from unittest import mock
-import types
 import urllib.error
 from socket import timeout
 

@@ -30,7 +30,6 @@ from hst_pipeline.organize_files import organize_files_from_staging_to_bundles
 from hst_pipeline.product_labels.suffix_info import INSTRUMENT_NAMES
 from hst_pipeline.run_validation import run_validation
 
-from hst_pipeline.hst_helper import CITATION_INFO_DICT
 
 def finalize_hst_bundle(proposal_id, logger=None):
     """With a given proposal id, finalize hst bundle.

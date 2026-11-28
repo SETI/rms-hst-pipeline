@@ -2,7 +2,6 @@
 # fix_authors.py
 ################################################################################
 
-import re
 
 # Possible titles to omit from author names
 TITLES = {

@@ -13,7 +13,6 @@ from hst_pipeline.queue_manager.config import (DB_PATH,
 from sqlalchemy import (create_engine,
                         Column,
                         DateTime,
-                        Float,
                         Integer,
                         String,
                         or_)

@@ -1,7 +1,4 @@
-import os
-import tempfile
 import numpy as np
-import pytest
 import astropy.io.fits as pyfits
 from hst_pipeline.product_labels import nan_support
 
