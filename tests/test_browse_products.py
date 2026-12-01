@@ -380,7 +380,7 @@ def test_generate_picmaker_browse_products_options_and_reruns(tmp_path, monkeypa
     assert [os.path.basename(c['files'][0]) for c in calls] == ['u2xx0101t_c0m.fits',
                                                                  'u2xx0103t_c0m.fits']
     for options in calls:
-        assert options['hst_dq'] == str(staging / 'data_wfpc2_c1m' / 'visit_01')
+        assert options['dq_dir'] == str(staging / 'data_wfpc2_c1m' / 'visit_01')
         assert options['mosaic'] is True
         assert options['footprint'] == 7
         assert options['percentiles'] == (0.01, 99.99)
@@ -457,7 +457,7 @@ def test_get_filtered_products_never_downloads_image_previews(monkeypatch):
                                                  'y3xx0101t_c0f.jpg']
 
 
-def test_generate_picmaker_browse_products_hst_dq(tmp_path, monkeypatch):
+def test_generate_picmaker_browse_products_dq_dir(tmp_path, monkeypatch):
     # FOC d0f, WFPC, and WFPC2 images are given the visit directory of their data
     # quality collection; other images, including FOC's calibrated c0f files, are given
     # none.
@@ -476,7 +476,7 @@ def test_generate_picmaker_browse_products_hst_dq(tmp_path, monkeypatch):
     calls = {}
     def fake_picmaker(**options):
         name = os.path.basename(options['files'][0])
-        calls[name] = options.get('hst_dq')
+        calls[name] = options.get('dq_dir')
         _touch(os.path.join(options['directory'], name.replace('.fits', '.jpg')))
 
     monkeypatch.setattr(prepare_module, 'picmaker', fake_picmaker)

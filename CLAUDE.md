@@ -129,7 +129,7 @@ imaging, WFC3, WFPC, WFPC2) and that holds an image array. COS and STIS files qu
 with `OBSTYPE = IMAGING` (`PICMAKER_BROWSE_REQUIREMENTS`), e.g., target acquisitions;
 their labels likewise call those arrays `Array_2D_Image`, and all other COS/STIS arrays
 `Array_2D_Spectrum` (`hdu_dictionary_support.science_array_class_suffix`). FOC raw images
-(`d0f`) and WFPC and WFPC2 images (`c0f`/`d0f`, `c0m`/`d0m`) are also passed `hst_dq`, the
+(`d0f`) and WFPC and WFPC2 images (`c0f`/`d0f`, `c0m`/`d0m`) are also passed `dq_dir`, the
 visit directory of their data quality collection (`suffix_info.HST_DQ_SUFFIXES`), since
 picmaker otherwise looks for the DQ file beside the image; flagged pixels are left out of
 the stretch but drawn normally (picmaker blacks them out only with `desnow`, which isn't
@@ -137,7 +137,7 @@ passed). Non-image products, those of the non-imaging instruments (FGS, FOS, GHR
 and the COS and STIS spectra (`MAST_SPECTRUM_BROWSE_SUFFIXES`), keep MAST's JPEG/PNG
 previews, filed under their MAST names; no other MAST preview is downloaded. This needs
 the `rms-picmaker` from SETI/rms-picmaker PR #33, installed from a local checkout (see
-Setup); the released version can't read WFPC2 files or take `mask_ranges` or `hst_dq`.
+Setup); the released version can't read WFPC2 files or take `mask_ranges` or `dq_dir`.
 picmaker masks ACS, COS, NICMOS, STIS, and WFC3 images with the `DQ` extension of the same
 file, and FOC `d0f`, WFPC, and WFPC2 images with their separate DQ files. FOC's calibrated
 `c0f` images have no DQ file and aren't masked (FOC's `c1f` is an image, not a DQ file).

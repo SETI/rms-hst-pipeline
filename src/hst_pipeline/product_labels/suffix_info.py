@@ -1635,7 +1635,7 @@ PICMAKER_BROWSE_OPTIONS = {'mosaic': True, 'footprint': 7, 'percentiles': (0.01,
 # The data quality files of FOC, WFPC, and WFPC2 images, which are separate files in
 # their own collections, given as {instrument_id: {image suffix: data quality suffix}}.
 # picmaker excludes every pixel flagged in the data quality file from a preview's stretch;
-# it is told where to find that file with its hst_dq option, the visit directory of the
+# it is told where to find that file with its dq_dir option, the visit directory of the
 # data quality collection. FOC has a data quality file only for its raw d0f image; its
 # calibrated c0f image is dezoomed and geometrically corrected, so picmaker gives it no
 # mask (and FOC's c1f is a calibrated image, not a data quality file).

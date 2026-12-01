@@ -205,7 +205,7 @@ def generate_picmaker_browse_products(proposal_id, visit, logger=None):
             if dq_suffix:
                 dq_dir = os.path.join(staging_root, collection_name(dq_suffix, inst_id),
                                       f'visit_{visit}')
-                options = {**options, 'hst_dq': dq_dir}
+                options = {**options, 'dq_dir': dq_dir}
             for file in sorted(os.listdir(data_dir)):
                 stem, _, ext = file.rpartition('.')
                 if ext.lower() != 'fits' or get_instrument_id_from_fname(file) != inst_id:

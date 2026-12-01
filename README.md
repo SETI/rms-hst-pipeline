@@ -31,7 +31,7 @@ cloned from GitHub and installed from those checkouts:
 | Repository | Why it is not installed from PyPI |
 | ---------- | --------------------------------- |
 | [`rms-psiops`](https://github.com/SETI/rms-psiops) | Not published on PyPI. `rms-picmaker` needs it for the median filter behind its `footprint` stretch. |
-| [`rms-picmaker`](https://github.com/SETI/rms-picmaker), branch `bugfix/wfpc2-multi-extension-fits` | The PyPI release (2.2.0) cannot read multi-extension WFPC2 files, does not take `mask_ranges` or `hst_dq`, and lacks the data quality masking of HST images (SETI/rms-picmaker PR #33). |
+| [`rms-picmaker`](https://github.com/SETI/rms-picmaker), branch `bugfix/wfpc2-multi-extension-fits` | The PyPI release (2.2.0) cannot read multi-extension WFPC2 files, does not take `mask_ranges` or `dq_dir`, and lacks the data quality masking of HST images (SETI/rms-picmaker PR #33). |
 | [`rms-hst-targets`](https://github.com/SETI/rms-hst-targets) | Not published on PyPI. Target identification, and the tests marked `targets_data`, use the caches committed to its repository, which only a source checkout has. |
 
 `pyproject.toml` names all three by their GitHub URLs, so `pip install` fetches copies of
