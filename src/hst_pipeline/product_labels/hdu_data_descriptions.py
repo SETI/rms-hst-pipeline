@@ -12,38 +12,38 @@ from .hst_dictionary_support import hst_detector_ids_for_file
 # SUFFIX_INFO dictionary.
 
 DESCRIPTIONS = {
-    'ERR'     : 'Array containing the uncertainty (sigma) for each corresponding sample '+
+    'ERR'     : 'Array containing the uncertainty (sigma) for each corresponding sample '
                 'in the {name} {noun}, HDU[{hdu}].',
-    'DQ'      : 'Array containing the data quality mask as a bit-encoded array of flags '+
-                'representing known status or problem conditions of the {name} {noun}, ' +
+    'DQ'      : 'Array containing the data quality mask as a bit-encoded array of flags '
+                'representing known status or problem conditions of the {name} {noun}, '
                 'HDU[{hdu}].',
-    'SAMP'    : 'Array containing the number of input samples used to compute each '     +
+    'SAMP'    : 'Array containing the number of input samples used to compute each '
                 'sample of the {name} {noun}, HDU[{hdu}].',
-    'TIME'    : 'Array containing the effective integration time of each sample in the ' +
+    'TIME'    : 'Array containing the effective integration time of each sample in the '
                 'science {name} {noun}, HDU[{hdu}].',
     'EVENTS'  : 'Photon event list.',
-    'GTI'     : 'Good time intervals table, indicating time intervals when events could '+
+    'GTI'     : 'Good time intervals table, indicating time intervals when events could '
                 'have been detected in the {name} {noun}, HDU[{hdu}].',
-    'TIMELINE': 'Second by second values for spacecraft position, solar and target '     +
-                'altitude, and count rates for background and the most prominent '       +
+    'TIMELINE': 'Second by second values for spacecraft position, solar and target '
+                'altitude, and count rates for background and the most prominent '
                 'airglow lines, to use for interpreting the {name} {noun}, HDU[{hdu}].',
-    'WHT'     : 'Weight image, giving the relative weight of pixels in the {name} '      +
+    'WHT'     : 'Weight image, giving the relative weight of pixels in the {name} '
                 '{noun}, HDU[{hdu}].',
-    'CTX'     : 'Context image, stored as a bit-encoded array that indicates which of '  +
-                'the input images contributed to each pixel in the {name} {noun}, '      +
+    'CTX'     : 'Context image, stored as a bit-encoded array that indicates which of '
+                'the input images contributed to each pixel in the {name} {noun}, '
                 'HDU[{hdu}].',
-    'D2IMARR' : 'Array describing the filter-independent corrections for the CCD '       +
+    'D2IMARR' : 'Array describing the filter-independent corrections for the CCD '
                 'pixel-grid irregularities of this image.',
-    'WCSDVARR': 'Array describing small-scale, filter-dependent distortions of this '    +
+    'WCSDVARR': 'Array describing small-scale, filter-dependent distortions of this '
                 'image.',
     'WCSCORR' : 'Table of the history of WCS changes for this image.',
-    'HDRTAB'  : 'Complilation of header keywords that have a unique value for each '     +
+    'HDRTAB'  : 'Complilation of header keywords that have a unique value for each '
                 'each input image contributing to this combined image.',
-    'HDRLET'  : 'List of independent WCS solutions, stored as a compact embedded FITS '  +
+    'HDRLET'  : 'List of independent WCS solutions, stored as a compact embedded FITS '
                 'file embedded into a 1-D byte array.',
-    'SNAP1'   : 'Instrument and telescope parameters collected immediately before the '  +
+    'SNAP1'   : 'Instrument and telescope parameters collected immediately before the '
                 'exposure began.',
-    'SNAP2'   : 'Instrument and telescope parameters collected during the course of the '+
+    'SNAP2'   : 'Instrument and telescope parameters collected during the course of the '
                 'exposure.',
 
 # These are just for NICMOS and I'm not sure what they mean
@@ -61,7 +61,7 @@ DESCRIPTIONS = {
     'NDWTMP14': 'NICMOS telemetry: Cold well temperature.',
     'NDWTMP21': 'NICMOS telemetry: NIC2 cold mask temperature.',
     'NDWTMP22': 'NICMOS telemetry: NIC3 colds mast temperature.',
-    'N28VIN1': 'NICMOS parameter: Meaning unknown.',
+    'N28VIN1' : 'NICMOS parameter: Meaning unknown.',
     'NCURRIN1': 'NICMOS parameter: Meaning unknown.',
     'C6H': 'FOS parameter: Meaning unknown.',
     'C8H': 'FOS parameter: Meaning unknown.',
@@ -70,21 +70,21 @@ DESCRIPTIONS = {
 # These are needed for the waivered instruments where HDU[0] contains data.
 EXTRA_DESCRIPTIONS = {
     'WFPC': {
-        'C0H': 'Table of information about each of the 2-D calibrated images '    +
+        'C0H': 'Table of information about each of the 2-D calibrated images '
                'stacked into the 3-D data array of HDU[0].',
-        'C1H': 'Table of information about each of the 2-D data quality masks '   +
+        'C1H': 'Table of information about each of the 2-D data quality masks '
                'stacked into the 3-D data array of HDU[0].',
-        'C2H': 'Table of information about each of the 2-D histograms '           +
+        'C2H': 'Table of information about each of the 2-D histograms '
                'stacked into the 3-D data array of HDU[0].',
-        'C3H': 'Table of information about each of the 2-D saturated pixel maps ' +
+        'C3H': 'Table of information about each of the 2-D saturated pixel maps '
                'stacked into the 3-D data array of HDU[0].',
-        'D0H': 'Table of information about each of the 2-D raw images '           +
+        'D0H': 'Table of information about each of the 2-D raw images '
                'stacked into the 3-D data array of HDU[0].',
-        'Q0H': 'Table of information about each of the 2-D data quality masks '   +
+        'Q0H': 'Table of information about each of the 2-D data quality masks '
                'stacked into the 3-D data array of HDU[0].',
-        'Q1H': 'Table of information about each of the 2-D data quality masks '   +
+        'Q1H': 'Table of information about each of the 2-D data quality masks '
                'stacked into the 3-D data array of HDU[0].',
-        'X0H': 'Table of information about each of the 2-D engineering arrays '   +
+        'X0H': 'Table of information about each of the 2-D engineering arrays '
                'stacked into the 3-D data array of HDU[0].',
         'SHH': 'Table of information about the header packets of HDU[0].',
     },
@@ -108,7 +108,9 @@ EXTRA_DESCRIPTIONS = {
         'C3H': 'Table of information about the data in HDU[0].',
         'C4H': 'Table of information about the data in HDU[0].',
         'C5H': 'Table of information about the data in HDU[0].',
+        'C6H': 'Table of information about the data in HDU[0].',
         'C7H': 'Table of information about the data in HDU[0].',
+        'C8H': 'Table of information about the data in HDU[0].',
         'CQH': 'Table of information about the data in HDU[0].',
         'D0H': 'Table of information about the data in HDU[0].',
         'Q0H': 'Table of information about the data in HDU[0].',
