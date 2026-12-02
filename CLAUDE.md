@@ -126,7 +126,12 @@ instrument in `suffix_info.PICMAKER_BROWSE_SUFFIXES` (ACS, COS imaging, FOC, NIC
 imaging, WFC3, WFPC, WFPC2) and that holds an image array. COS and STIS files qualify only
 with `OBSTYPE = IMAGING` (`PICMAKER_BROWSE_REQUIREMENTS`), e.g., target acquisitions;
 their labels likewise call those arrays `Array_2D_Image`, and all other COS/STIS arrays
-`Array_2D_Spectrum` (`hdu_dictionary_support.science_array_class_suffix`). FOC raw images
+`Array_2D_Spectrum` (`hdu_dictionary_support.science_array_class_suffix`). FOS arrays are
+spectra too, except those taken through its camera mirror (`FGWA_ID = CAM`, mostly target
+acquisitions), which are images. A multi-group FOS raw file (`d0f`/`q0f`) is a 3-D array
+whose axes are `Readout, Y-Step, Pixel` (`ARRAY_3D_AXIS_NAMES`); other 3-D arrays, such as
+the WFPC2 detector stack, are `Detector, Line, Sample`. A unit axis is dropped, so an FOS
+file with one Y-step per readout is 2-D. FOC raw images
 (`d0f`) and WFPC and WFPC2 images (`c0f`/`d0f`, `c0m`/`d0m`) are also passed `dq_dir`, the
 visit directory of their data quality collection (`suffix_info.HST_DQ_SUFFIXES`), since
 picmaker otherwise looks for the DQ file beside the image; flagged pixels are left out of

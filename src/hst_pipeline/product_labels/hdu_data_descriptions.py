@@ -155,10 +155,12 @@ EXTRA_DESCRIPTIONS = {
 DATA_CLASS_TO_NOUN = {
     'Array_1D'         : ('data array', 'data arrays'),
     'Array_2D'         : ('data array', 'data arrays'),
+    'Array_3D'         : ('data array', 'data arrays'),
     'Array_2D_Image'   : ('image', 'images'),
     'Array_3D_Image'   : ('image', 'images'),
     'Array_1D_Spectrum': ('spectrum', 'spectra'),
     'Array_2D_Spectrum': ('spectral image', 'spectral images'),
+    'Array_3D_Spectrum': ('spectral image cube', 'spectral image cubes'),
     'Table_Binary'     : ('table', 'tables'),
     ''                 : ('pseudo-array', 'pseudo-arrays'),
     'UNKNOWN'          : ('UNKNOWN DATA CLASS', 'UNKNOWN DATA CLASSES'),

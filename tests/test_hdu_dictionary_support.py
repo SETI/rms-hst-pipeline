@@ -1,7 +1,8 @@
 ##########################################################################################
 # tests/test_hdu_dictionary_support.py
 #
-# Tests for the data classes that hdu_dictionary_support assigns to FITS data objects.
+# Tests for the data classes and axes that hdu_dictionary_support assigns to FITS data
+# objects.
 ##########################################################################################
 
 import numpy as np
@@ -9,8 +10,11 @@ import pdslogger
 import pytest
 from astropy.io import fits
 
+from hst_pipeline.product_labels.hdu_data_descriptions import DATA_CLASS_TO_NOUN
 from hst_pipeline.product_labels.hdu_dictionary_support import (
     fill_hdu_dictionary,
+    repair_hdu_dictionaries,
+    SCIENCE_ARRAY_CLASS_SUFFIX,
     UNIT_TRANSLATOR,
     science_array_class_suffix,
 )
@@ -31,6 +35,19 @@ def test_science_array_class_suffix(instrument_id, obstype, expected):
     if obstype:
         header['OBSTYPE'] = obstype
     assert science_array_class_suffix(instrument_id, header) == expected
+
+
+@pytest.mark.parametrize('fgwa_id,expected', [
+    ('CAM', '_Image'),      # camera mirror, e.g., target acquisitions
+    ('H27', '_Spectrum'),   # grating
+    ('PRI', '_Spectrum'),   # prism
+])
+def test_science_array_class_suffix_fos_mirror(fgwa_id, expected):
+    header = fits.Header()
+    header['FGWA_ID'] = fgwa_id
+    assert science_array_class_suffix('FOS', header) == expected
+    # FGWA_ID means nothing to other instruments
+    assert science_array_class_suffix('GHRS', header) == '_Spectrum'
 
 
 def test_science_array_class_suffix_without_header():
@@ -64,6 +81,84 @@ def test_fill_hdu_dictionary_cos_arrays(tmp_path, obstype, expected):
                                        primary_header=hdulist[0].header)
                    ['data']['data_class'] for (k, hdu) in enumerate(hdulist)]
     assert classes == ['', expected, expected]
+
+
+def _fos_raw_file(tmp_path, shape, fgwa_id):
+    """Write an FOS raw (d0f) file shaped like a waivered GEIS file: the readouts (GEIS
+    groups) in a primary array of the given shape, followed by the table of group
+    parameters. Return its path and its open HDUList."""
+    primary = fits.PrimaryHDU(np.zeros(shape, dtype='float32'))
+    primary.header['INSTRUME'] = 'FOS'
+    primary.header['FGWA_ID'] = fgwa_id
+    primary.header['BUNIT'] = 'COUNTS'
+    groups = fits.TableHDU.from_columns([fits.Column(name='FILLCNT', format='I11',
+                                                     array=np.zeros(shape[0]))],
+                                        name='y3hka102t_cvt.d0h.tab')
+    path = tmp_path / f'y3hka102t_d0f_{fgwa_id.lower()}_{len(shape)}d.fits'
+    fits.HDUList([primary, groups]).writeto(path)
+    return (str(path), fits.open(path))
+
+
+@pytest.mark.parametrize('shape,fgwa_id,data_class,axis_names,elements', [
+    # 06755 visit a1: three readouts of dispersed-light IMAGE mode, at three Y-steps
+    ((3, 3, 2064), 'H27', 'Array_3D_Spectrum', ['Readout', 'Y-Step', 'Pixel'],
+     [3, 3, 2064]),
+    # 01290 visit 03: two readouts of a camera-mirror target acquisition image
+    ((2, 16, 96), 'CAM', 'Array_3D_Image', ['Readout', 'Y-Step', 'Pixel'],
+     [2, 16, 96]),
+    # Several readouts with one Y-step each: the unit middle axis is dropped
+    ((4, 1, 2064), 'H19', 'Array_2D_Spectrum', ['Line', 'Sample'], [4, 2064]),
+    # A single camera-mirror image
+    ((64, 96), 'CAM', 'Array_2D_Image', ['Line', 'Sample'], [64, 96]),
+    # A single readout of a single spectrum
+    ((1, 2064), 'H27', 'Array_1D_Spectrum', ['Sample'], [2064]),
+])
+def test_fill_hdu_dictionary_fos_raw_arrays(tmp_path, shape, fgwa_id, data_class,
+                                            axis_names, elements):
+    (path, hdulist) = _fos_raw_file(tmp_path, shape, fgwa_id)
+    with hdulist:
+        data = fill_hdu_dictionary(hdulist[0], 0, 'FOS', path)['data']
+    assert data['data_class'] == data_class
+    assert data['axis_names'] == axis_names
+    assert data['elements'] == elements
+    assert data['axes'] == len(elements)
+    assert data['sequence_numbers'] == list(range(1, len(elements) + 1))
+
+
+def test_fill_hdu_dictionary_wfpc2_detectors(tmp_path):
+    # A WFPC2 c0m-like primary array stacks the four detectors
+    path = tmp_path / 'u2xx0101t_c0m.fits'
+    fits.HDUList([fits.PrimaryHDU(np.zeros((4, 8, 8), dtype='float32'))]).writeto(path)
+    with fits.open(path) as hdulist:
+        data = fill_hdu_dictionary(hdulist[0], 0, 'WFPC2', str(path))['data']
+    assert data['data_class'] == 'Array_3D_Image'
+    assert data['axis_names'] == ['Detector', 'Line', 'Sample']
+    assert data['elements'] == [4, 8, 8]
+
+
+@pytest.mark.parametrize('instrument_id', sorted(SCIENCE_ARRAY_CLASS_SUFFIX))
+@pytest.mark.parametrize('shape', [(8,), (8, 8), (2, 8, 8)])
+@pytest.mark.parametrize('extname', ['SCI', 'OTHER'])
+@pytest.mark.parametrize('header_values', [{}, {'OBSTYPE': 'IMAGING'},
+                                           {'FGWA_ID': 'CAM'}])
+def test_every_array_class_has_a_noun(tmp_path, instrument_id, shape, extname,
+                                      header_values):
+    # Every array class that labeling assigns must be describable;
+    # fill_hdu_data_descriptions looks it up in DATA_CLASS_TO_NOUN. As in labeling, the
+    # HDU dictionaries are repaired first, which renames classes PDS4 lacks, such as
+    # Array_1D_Image.
+    path = tmp_path / 'x0xx0101t_raw.fits'
+    primary = fits.PrimaryHDU()
+    primary.header.update(header_values)
+    array = fits.ImageHDU(np.zeros(shape, dtype='float32'), name=extname)
+    fits.HDUList([primary, array]).writeto(path)
+    with fits.open(path) as hdulist:
+        hdu_dicts = [fill_hdu_dictionary(hdu, k, instrument_id, str(path),
+                                         primary_header=hdulist[0].header)
+                     for (k, hdu) in enumerate(hdulist)]
+    repair_hdu_dictionaries(hdu_dicts, str(path), pdslogger.NullLogger())
+    for hdu_dict in hdu_dicts:
+        assert hdu_dict['data']['data_class'] in DATA_CLASS_TO_NOUN
 
 
 def test_fill_hdu_dictionary_reads_obstype_from_primary_hdu(tmp_path):
