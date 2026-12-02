@@ -6,9 +6,9 @@
 # in editable mode with its development and documentation extras. Safe to re-run: an
 # existing environment is reused and its packages upgraded.
 #
-# rms-psiops, rms-picmaker, and rms-hst-targets are installed from GitHub. To work from
-# local clones instead, reinstall them afterward with --no-deps; see "Installation" in
-# README.md.
+# rms-hst-targets is installed from GitHub. To work from a local clone instead, which
+# its committed caches need, reinstall it afterward with --no-deps; see "Installation"
+# in README.md.
 #
 # Usage:
 #   ./scripts/setup-venv.sh [options]
@@ -87,9 +87,9 @@ before running the tests or any task:
     export HST_BUNDLES=/path/to/bundles
 
 Finalizing a bundle also needs HST_HANDBOOKS (the HST handbooks bundle), JAVA_HOME, and
-the PDS4 validate tool on PATH. To use local clones of rms-psiops, rms-picmaker, and
-rms-hst-targets, reinstall them (see "Installation" in README.md):
+the PDS4 validate tool on PATH. To use a local clone of rms-hst-targets, reinstall it
+(see "Installation" in README.md):
 
-    pip install --no-deps -e ../rms-psiops -e ../rms-picmaker -e ../rms-hst-targets
+    pip install --no-deps -e ../rms-hst-targets
 
 MSG

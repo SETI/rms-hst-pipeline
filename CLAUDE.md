@@ -21,17 +21,15 @@ rather than locating `.py` files inside the checkout.)
 
 ```bash
 ./scripts/setup-venv.sh && source venv/bin/activate
-pip install --no-deps -e ../rms-psiops -e ../rms-picmaker -e ../rms-hst-targets
+pip install --no-deps -e ../rms-hst-targets
 ```
 
-Or `pip install -e ".[dev]"` for the first line. Three dependencies aren't on PyPI in the
-form needed, so `pyproject.toml` names them by GitHub URL: `rms-psiops` (not on PyPI;
-`rms-picmaker` needs it), `rms-picmaker` on branch `bugfix/wfpc2-multi-extension-fits`
-(the PyPI release lacks SETI/rms-picmaker PR #33), and `rms-hst-targets` (not on PyPI; its
-committed caches need a source checkout). The second line swaps those GitHub copies for
-editable clones beside this checkout. It must be `--no-deps`, since pip otherwise reports
-a conflict with the URLs, and it must be repeated after any rerun of the first line,
-which reinstalls the GitHub copies. Dependencies live in `pyproject.toml`; there is no
+Or `pip install -e ".[dev]"` for the first line. `rms-hst-targets` isn't on PyPI, so
+`pyproject.toml` names it by GitHub URL, but its committed caches need a source checkout;
+the second line swaps the GitHub copy for an editable clone beside this checkout. It must
+be `--no-deps`, since pip otherwise reports a conflict with the URL, and it must be
+repeated after any rerun of the first line, which reinstalls the GitHub copy.
+`rms-picmaker` (2.3.0 or later) and `rms-psiops` come from PyPI. Dependencies live in `pyproject.toml`; there is no
 requirements lockfile. Installing puts the ten task commands (`hst-pipeline`,
 `hst-query-products`, …) on `PATH`; they are declared in `[project.scripts]` and are what
 `queue_manager/config.py`'s `TASK_INFO` dispatches. `hst-dedupe-staging` is also declared
@@ -136,8 +134,8 @@ the stretch but drawn normally (picmaker blacks them out only with `desnow`, whi
 passed). Non-image products, those of the non-imaging instruments (FGS, FOS, GHRS, HSP)
 and the COS and STIS spectra (`MAST_SPECTRUM_BROWSE_SUFFIXES`), keep MAST's JPEG/PNG
 previews, filed under their MAST names; no other MAST preview is downloaded. This needs
-the `rms-picmaker` from SETI/rms-picmaker PR #33, installed from a local checkout (see
-Setup); the released version can't read WFPC2 files or take `mask_ranges` or `dq_dir`.
+`rms-picmaker` 2.3.0 or later; earlier releases can't read WFPC2 files or take
+`mask_ranges` or `dq_dir`.
 picmaker masks ACS, COS, NICMOS, STIS, and WFC3 images with the `DQ` extension of the same
 file, and FOC `d0f`, WFPC, and WFPC2 images with their separate DQ files. FOC's calibrated
 `c0f` images have no DQ file and aren't masked (FOC's `c1f` is an image, not a DQ file).

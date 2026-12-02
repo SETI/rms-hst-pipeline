@@ -25,26 +25,22 @@ This tool is designed for reproducible, efficient, and configurable data pipelin
 
 ### Repositories cloned from GitHub
 
-Most dependencies come from PyPI and are installed automatically, but three must be
-cloned from GitHub and installed from those checkouts:
-
-| Repository | Why it is not installed from PyPI |
-| ---------- | --------------------------------- |
-| [`rms-psiops`](https://github.com/SETI/rms-psiops) | Not published on PyPI. `rms-picmaker` needs it for the median filter behind its `footprint` stretch. |
-| [`rms-picmaker`](https://github.com/SETI/rms-picmaker), branch `bugfix/wfpc2-multi-extension-fits` | The PyPI release (2.2.0) cannot read multi-extension WFPC2 files, does not take `mask_ranges` or `dq_dir`, and lacks the data quality masking of HST images (SETI/rms-picmaker PR #33). |
-| [`rms-hst-targets`](https://github.com/SETI/rms-hst-targets) | Not published on PyPI. Target identification, and the tests marked `targets_data`, use the caches committed to its repository, which only a source checkout has. |
-
-`pyproject.toml` names all three by their GitHub URLs, so `pip install` fetches copies of
-them by itself, but those copies are not editable and, in the case of `rms-hst-targets`,
-lack its caches. Clone all four repositories side by side:
+Dependencies come from PyPI and are installed automatically, except
+[`rms-hst-targets`](https://github.com/SETI/rms-hst-targets), which is not published on
+PyPI. `pyproject.toml` names it by its GitHub URL, so `pip install` fetches a copy by
+itself, but that copy is not editable and lacks the caches committed to its repository,
+which target identification and the tests marked `targets_data` use. Clone it beside the
+pipeline:
 
 ```bash
 mkdir -p ~/GitHub && cd ~/GitHub
 git clone https://github.com/SETI/rms-hst-pipeline.git
-git clone https://github.com/SETI/rms-psiops.git
-git clone -b bugfix/wfpc2-multi-extension-fits https://github.com/SETI/rms-picmaker.git
 git clone https://github.com/SETI/rms-hst-targets.git
 ```
+
+`rms-picmaker` must be 2.3.0 or later: earlier releases cannot read multi-extension WFPC2
+files, do not take `mask_ranges` or `dq_dir`, and lack the data quality masking of HST
+images.
 
 ### Python environment
 
@@ -60,19 +56,19 @@ pip install --upgrade pip
 # 1. The pipeline, with all its dependencies and the dev and docs extras
 pip install -e ".[dev]"
 
-# 2. Replace the GitHub copies that step 1 fetched with the local checkouts
-pip install --no-deps -e ../rms-psiops -e ../rms-picmaker -e ../rms-hst-targets
+# 2. Replace the GitHub copy that step 1 fetched with the local checkout
+pip install --no-deps -e ../rms-hst-targets
 
 pip check                                 # should report no broken requirements
-pip list --editable                       # should list all four packages
+pip list --editable                       # should list both packages
 ```
 
 Step 1 can be replaced by `./scripts/setup-venv.sh`, which creates the venv and runs it.
-Step 2 needs `--no-deps`: without it pip insists on the GitHub URLs in `pyproject.toml`
+Step 2 needs `--no-deps`: without it pip insists on the GitHub URL in `pyproject.toml`
 and reports a conflict. Repeat step 2 whenever step 1 is rerun, since step 1 replaces the
-local checkouts with GitHub copies again. After pulling new commits in any of the four
-checkouts, nothing needs reinstalling, since all four are editable; rerun both steps only
-if a `pyproject.toml` has gained a dependency.
+local checkout with a GitHub copy again. After pulling new commits in either checkout,
+nothing needs reinstalling, since both are editable; rerun both steps only if a
+`pyproject.toml` has gained a dependency.
 
 Installing the pipeline puts the task commands described under *Running the Pipeline*,
 below, on your `PATH`.
