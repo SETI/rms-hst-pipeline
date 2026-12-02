@@ -13,6 +13,8 @@ from .utils import (assert_golden_file_equal,
                     golden_file_contents,
                     TEST_COPIES_DIR)
 
+# The MAST retrieval date that the golden copies' labels state
+RETRIEVAL_DATE = '2009-03-01'
 
 class TestLabelCreationsWithFits:
     def teardown_method(self):
@@ -52,7 +54,9 @@ class TestLabelCreationsWithFits:
             created_lbl_path = golden_filepath(lbl_path)
             expected_li.append((created_lbl_path, expected[lbl_path]))
 
-        label_hst_fits_directories(directories=paths)
+        # Without a retrieval date the labels use each file's creation date, which is
+        # when the repository was checked out; fix it at the golden copies' date.
+        label_hst_fits_directories(directories=paths, retrieval_date=RETRIEVAL_DATE)
 
         for created_lbl_path, golden_copy_path in expected_li:
             if os.path.isfile(created_lbl_path):
