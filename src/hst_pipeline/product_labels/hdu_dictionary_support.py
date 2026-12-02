@@ -38,7 +38,8 @@ BITPIX_INFO = {     # (bytes per element, PDS4 Field_Binary type)
 
 # The suffix of the science array classes of each instrument, e.g., "Array_2D_Image". COS
 # and STIS are spectrographs, but in imaging mode (see IMAGING_MODE_INSTRUMENTS), e.g.,
-# their target acquisitions, their arrays are images.
+# their target acquisitions, their arrays are images, as are those of FOS observations
+# through its camera mirror (see MIRROR_GRATING_IDS).
 SCIENCE_ARRAY_CLASS_SUFFIX = {
     'ACS'   : '_Image',
     'COS'   : '_Spectrum',
@@ -58,6 +59,10 @@ SCIENCE_ARRAY_CLASS_SUFFIX = {
 # OBSTYPE = "IMAGING"
 IMAGING_MODE_INSTRUMENTS = {'COS', 'STIS'}
 
+# The FGWA_ID of the FOS camera mirror, which takes images of the aperture, mostly for
+# target acquisitions, rather than dispersing the light into spectra.
+MIRROR_GRATING_IDS = {'FOS': 'CAM'}
+
 def science_array_class_suffix(instrument_id, primary_header=None):
     """The suffix of the class of a science array, "_Image", "_Spectrum", or "".
 
@@ -66,13 +71,27 @@ def science_array_class_suffix(instrument_id, primary_header=None):
         primary_header  the primary FITS header of the file; None if unknown.
 
     Return:             the suffix from SCIENCE_ARRAY_CLASS_SUFFIX, except "_Image" for a
-                        COS or STIS file in imaging mode.
+                        COS or STIS file in imaging mode or an FOS file taken through
+                        the camera mirror.
     """
 
-    if (instrument_id in IMAGING_MODE_INSTRUMENTS and primary_header is not None
-            and primary_header.get('OBSTYPE', '').strip() == 'IMAGING'):
-        return '_Image'
+    if primary_header is not None:
+        if (instrument_id in IMAGING_MODE_INSTRUMENTS
+                and primary_header.get('OBSTYPE', '').strip() == 'IMAGING'):
+            return '_Image'
+        if (instrument_id in MIRROR_GRATING_IDS
+                and str(primary_header.get('FGWA_ID', '')).strip()
+                    == MIRROR_GRATING_IDS[instrument_id]):
+            return '_Image'
     return SCIENCE_ARRAY_CLASS_SUFFIX[instrument_id]
+
+# The names of the axes of a three-dimensional array, slowest-varying first. WFPC and
+# WFPC2 stack their detectors. A multi-group FOS raw file holds one raster per readout
+# (GEIS group), each with YSTEPS lines of (NCHNLS + OVERSCAN - 1) * NXSTEPS pixels.
+ARRAY_3D_AXIS_NAMES = {
+    'FOS': ['Readout', 'Y-Step', 'Pixel'],
+}
+DEFAULT_3D_AXIS_NAMES = ['Detector', 'Line', 'Sample']
 
 # Used to normalize units and to recognized them when embedded inside column descriptions
 UNIT_TRANSLATOR = {
@@ -156,9 +175,9 @@ def fill_hdu_dictionary(hdu, index, instrument_id, filepath, logger=None,
         instrument_id   instrument ID.
         filepath        directory path to this file.
         logger          pdslogger to use; None to suppress logging.
-        primary_header  the file's primary FITS header, which decides whether a COS or
-                        STIS array is an image or a spectrum; None to use this HDU's
-                        header if it is the primary one.
+        primary_header  the file's primary FITS header, which decides whether a COS,
+                        FOS, or STIS array is an image or a spectrum; None to use this
+                        HDU's header if it is the primary one.
 
     Return:             hdu_dict
         hdu_dict        a dictionary containing all the structural info needed to describe
@@ -190,9 +209,9 @@ def fill_hdu_dictionary(hdu, index, instrument_id, filepath, logger=None,
                             "data_class", "is_empty".
 
         hdu_dict["data"]["data_class"]
-                        the class of the data object, one of "Array_1D", "Array_2D",
-                        "Array_2D_Image", "Table_Binary", or "" if no data object is
-                        present.
+                        the class of the data object, e.g., "Array_1D", "Array_2D",
+                        "Array_2D_Image", "Array_3D_Spectrum", "Table_Binary", or "" if no
+                        data object is present.
 
         If hdu_dict["data"]["data_class"] begins with "Array", these keys are also
                         included in hdu_dict["data"]:
@@ -323,8 +342,14 @@ def fill_hdu_dictionary(hdu, index, instrument_id, filepath, logger=None,
         if naxis == 3 and naxis3 == 1:
             naxis = 2
 
+        # Ignore a unit middle axis, e.g., an FOS raw file of several readouts with one
+        # Y-step each
+        if naxis == 3 and naxis2 == 1:
+            naxis = 2
+            naxis2 = naxis3
+
         # Convert 2D to 1D if appropriate
-        if naxis == 2 and naxis1 == 1 or naxis2 == 1:
+        if naxis == 2 and (naxis1 == 1 or naxis2 == 1):
             naxis = 1
             naxis1 = max(naxis1, naxis2)
 
@@ -342,7 +367,7 @@ def fill_hdu_dictionary(hdu, index, instrument_id, filepath, logger=None,
         else:
             data_class = 'Array_3D'
             elements = [naxis3, naxis2, naxis1]
-            axis_names = ['Detector', 'Line', 'Sample']
+            axis_names = ARRAY_3D_AXIS_NAMES.get(instrument_id, DEFAULT_3D_AXIS_NAMES)
             is_empty = (naxis1 * naxis2 * naxis3 == 0)
 
         if extname in SCIENCE_EXTNAMES or index == 0:
