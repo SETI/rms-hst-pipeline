@@ -75,8 +75,9 @@ def finalize_hst_document_directory(proposal_id, data_dict, logger=None, testing
         handbooks_dir    the handbooks collection directory; None for the one in the
                          bundle named by $HST_HANDBOOKS (see get_handbooks_dir()).
 
-    Returns:    a tupel of the path of document collection label and the path of
-                document label.
+    Returns:    a tuple of the path of document collection label and the path of
+                document label, or None for the latter if the program has no proposal
+                files.
     """
     logger = logger or pdslogger.EasyLogger()
     logger.info(f'Label hst document directory with proposal id: {proposal_id}')
@@ -132,8 +133,15 @@ def finalize_hst_document_directory(proposal_id, data_dict, logger=None, testing
         logger.warn(f'Handbook {lid} is referenced but not in {handbooks_dir}')
     copy_handbook_files(handbook_files, handbooks_dir, document_dir, logger)
 
-    # Number of document inventory: the proposal files + the handbooks
-    records_num = len(handbook_lids) + 1
+    # A program whose citation info comes from MAST's observation records has no proposal
+    # files, so no document of its own; its document collection holds only the handbooks.
+    has_proposal_document = testing or bool(proposal_files_li)
+    if not has_proposal_document:
+        logger.info(f'No proposal files for {proposal_id}; the document collection holds '
+                    'only the handbooks')
+
+    # Number of document inventory: the proposal document, if any, + the handbooks
+    records_num = len(handbook_lids) + int(has_proposal_document)
 
     # Get the mod history for document collection label if it's already existed.
     col_doc_label_path = f'{document_dir}/{COL_DOC_LABEL}'
@@ -145,6 +153,7 @@ def finalize_hst_document_directory(proposal_id, data_dict, logger=None, testing
         'proposal_files_li': proposal_files_li,
         'source_li': source_li,
         'handbook_lids': handbook_lids,
+        'has_proposal_document': has_proposal_document,
         'csv_filename': CSV_FILENAME,
         'records_num': records_num,
         'mod_history': mod_history,
@@ -153,13 +162,18 @@ def finalize_hst_document_directory(proposal_id, data_dict, logger=None, testing
     doc_data_dict = {**data_dict, **doc_data_dict}
 
     # Create document label
-    logger.info(f'Create label for proposal files using {DOC_LABEL_TEMPLATE}')
-    # Document label template path
-    this_dir = os.path.dirname(os.path.abspath(__file__))
-    doc_template = f'{this_dir}/templates/{DOC_LABEL_TEMPLATE}'
-    # Document label path
     doc_lbl = f'{document_dir}/{formatted_proposal_id}{LABEL_SUFFIX}'
-    create_xml_label(doc_template, doc_lbl, doc_data_dict, logger)
+    if has_proposal_document:
+        logger.info(f'Create label for proposal files using {DOC_LABEL_TEMPLATE}')
+        # Document label template path
+        this_dir = os.path.dirname(os.path.abspath(__file__))
+        doc_template = f'{this_dir}/templates/{DOC_LABEL_TEMPLATE}'
+        create_xml_label(doc_template, doc_lbl, doc_data_dict, logger)
+    else:
+        if os.path.exists(doc_lbl):
+            logger.info(f'Remove the label of proposal files no longer present: {doc_lbl}')
+            os.remove(doc_lbl)
+        doc_lbl = None
 
     # Create document collection csv
     create_document_collection_csv(proposal_id, doc_data_dict, logger, testing)
@@ -478,10 +492,12 @@ def create_document_collection_csv(proposal_id, data_dict, logger=None, testing=
 
     # Construct collection data, each item in the list is a row in the csv file
     version_id = data_dict['version_id']
-    document_lidvid = (f'P,urn:nasa:pds:hst_{formatted_proposal_id}'
-                       f':document:{formatted_proposal_id}'
-                       f'::{version_id[0]}.{version_id[1]}').split(',')
-    collection_data = [document_lidvid]
+    collection_data = []
+    if data_dict.get('has_proposal_document', True):
+        document_lidvid = (f'P,urn:nasa:pds:hst_{formatted_proposal_id}'
+                           f':document:{formatted_proposal_id}'
+                           f'::{version_id[0]}.{version_id[1]}').split(',')
+        collection_data.append(document_lidvid)
 
     # The handbooks are secondary members, referenced by LID
     for lid in data_dict['handbook_lids']:

@@ -95,10 +95,13 @@ def test_get_citation_info_from_file(monkeypatch, tmp_path, fake_logger):
     (['01086.pro', '01086.html', '01086.apt'], '01086.apt'),
     (['01086.html', '01086.pro'], '01086.pro'),
     (['01086.html', '01086.pdf'], '01086.html'),
+    (['01086.html', '01086-mast-observations.json'], '01086.html'),
+    (['01086.pdf', '01086-mast-observations.json'], '01086-mast-observations.json'),
 ])
 def test_get_citation_info_preference(monkeypatch, tmp_path, fake_logger, files,
                                       expected):
-    # .apt is preferred over .pro, and either over the MAST proposal page
+    # .apt is preferred over .pro, either over the MAST proposal page, and that over the
+    # summary of MAST's observation records
     general_utils.CITATION_INFO_DICT.pop('01086', None)
     for name in files:
         (tmp_path / name).write_text('x')

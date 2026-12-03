@@ -378,6 +378,23 @@ def query_mast_slice(proposal_id=None,
         table = remove_rejected_test_rows(table, logger)
     return table
 
+def query_program_observations(proposal_id, logger=None, max_retries=RETRY):
+    """Return MAST's table of every public HST observation of a program, unfiltered,
+    retrying the query if it fails (see with_retries).
+
+    Input:
+        proposal_id    a proposal id.
+        logger         pdslogger to use; None for default EasyLogger.
+        max_retries    number of attempts at the query.
+
+    Returns:    the observation table.
+    """
+    formatted_proposal_id = get_formatted_proposal_id(proposal_id)
+    return with_retries(lambda: Observations.query_criteria(
+                            obs_collection=['HST'], dataRights='PUBLIC',
+                            proposal_id=formatted_proposal_id),
+                        'MAST query', logger, max_retries)
+
 def filter_table(row_predicate, table):
     """Return a copy of the filtered table object based on the return of row_predicate.
 

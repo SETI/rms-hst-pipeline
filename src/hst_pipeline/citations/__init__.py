@@ -10,7 +10,9 @@ from collections.abc import Iterable
 
 from .citation_information_from_apt import citation_information_from_apt
 from .citation_information_from_pro import citation_information_from_pro
-from .citation_information_from_mast import citation_information_from_mast
+from .citation_information_from_mast import (citation_information_from_mast,
+                                             citation_information_from_observations)
+from .cycles import cycles_in_title
 from .fix_title import fix_title
 from .fix_authors import fix_authors
 from .fix_abstract import fix_abstract
@@ -89,16 +91,12 @@ YEARS_FOR_CYCLE = {  # YEARS_FOR_CYCLE[cycle_number] = (start_year, end_year)
 # SM3b = March 2002
 # SM4 = May 2009
 
+# The description of an investigation whose proposal abstract is unavailable
+NO_ABSTRACT = 'No abstract is available for this program.'
+
 # PUBLICATION_YEARS[proposal_number] = publication_year
 # Can be edited manually to override publication_year errors inferred from the
 # .PRO or .APT files.
-# A cycle named in a proposal title, e.g., "Cycle 4", "Cycles 4", "Cyc 3", "CYCLE1",
-# "CYC2HIGH", or "Cycle One"; group 1 is the number or number word.
-CYCLE_IN_TITLE = re.compile(r'\bcyc(?:les?)?[\s_-]*(\d+|(?:one|two|three|four|five|'
-                            r'six|seven|eight|nine|ten)\b)', re.IGNORECASE)
-CYCLE_WORDS = {'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5, 'six': 6,
-               'seven': 7, 'eight': 8, 'nine': 9, 'ten': 10}
-
 PUBLICATION_YEARS = {
     5466: 1995,
     6840: 1996,
@@ -223,6 +221,8 @@ class Citation_Information:
             info = citation_information_from_pro(filename)
         elif filename_lc.endswith('.html'):
             info = citation_information_from_mast(filename)
+        elif filename_lc.endswith('.json'):
+            info = citation_information_from_observations(filename)
         else:
             raise ValueError('unrecognized file format: ' + filename)
 
@@ -280,12 +280,7 @@ class Citation_Information:
         Dynamics - Cycle 2" for a Cycle 2 program.
         """
 
-        for match in CYCLE_IN_TITLE.finditer(self.title):
-            number = match.group(1).lower()
-            cycle = int(number) if number.isdigit() else CYCLE_WORDS[number]
-            if cycle == self.cycle:
-                return True
-        return False
+        return self.cycle in cycles_in_title(self.title)
 
     @property
     def program_designation(self):
@@ -320,8 +315,13 @@ class Citation_Information:
 
     # escaped is accepted but not used; the abstract is always escaped.
     def abstract_formatted(self, width=80, indent=0, escaped=False):  # noqa: V107
-        """Abstract as a list of strings, formatted to insert into an XML file.
+        """Abstract as a list of strings, formatted to insert into an XML file; NO_ABSTRACT
+        if there is none, e.g., for a program known only from MAST's observation records,
+        since a PDS4 description cannot be empty.
         """
+
+        if not any(paragraph.strip() for paragraph in self.abstract):
+            return [NO_ABSTRACT]
 
         formatted = []
         for paragraph in self.abstract:

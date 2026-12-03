@@ -104,6 +104,12 @@ DOCUMENT_EXT_FOR_CITATION_INFO = ('apt', 'pro')
 MAST_PROPOSAL_URL = 'https://archive.stsci.edu/proposal_search.php?id={}&mission=hst'
 MAST_PROPOSAL_SUFFIX = '.html'
 
+# The last fallback, for programs whose MAST proposal search page is empty: a summary of
+# MAST's observation records of the program (title, PI, proposal type, and the date of the
+# last observation), saved in the pipeline directory as <nnnnn>-mast-observations.json.
+# It is not delivered, so such a program's document collection holds only the handbooks.
+MAST_OBSERVATIONS_SUFFIX = '-mast-observations.json'
+
 # PDS4 document_standard_id of each kind of file in the document collection
 DOCUMENT_STANDARD_IDS = {
     'apt' : 'UTF-8 Text',       # APT XML
