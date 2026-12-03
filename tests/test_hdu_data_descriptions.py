@@ -51,3 +51,11 @@ def test_fos_trailer_line_tables(extname, words):
     # The tables of group parameters in FOS "_d1f" and "_q1f" files, e.g.,
     # y0z70302t_d1f.fits (01290)
     assert words in EXTRA_DESCRIPTIONS['FOS'][extname]
+
+
+def test_stis_peakup():
+    # The PEAKUP extension of a STIS ACQ/PEAK raw file, e.g., o57ha3lhq_raw.fits (07316),
+    # refers to the confirmation image in HDU[1]
+    text = DESCRIPTIONS['PEAKUP'].format(name='SCI', noun='image', hdu=1)
+    assert 'peak-up scan' in text
+    assert 'SCI image, HDU[1]' in text

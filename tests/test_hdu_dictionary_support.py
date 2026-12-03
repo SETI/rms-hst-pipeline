@@ -125,6 +125,23 @@ def test_fill_hdu_dictionary_fos_raw_arrays(tmp_path, shape, fgwa_id, data_class
     assert data['sequence_numbers'] == list(range(1, len(elements) + 1))
 
 
+def test_fill_hdu_dictionary_stis_peakup(tmp_path):
+    # o57ha3lhq_raw.fits (07316): a 3-step linear peak-up after the SCI, ERR, and DQ
+    # extensions of its confirmation image
+    path = tmp_path / 'o57ha3lhq_raw.fits'
+    peakup = fits.ImageHDU(np.array([[153, 11048, 0]], dtype='int32'), name='PEAKUP')
+    peakup.header['BUNIT'] = 'COUNTS'
+    fits.HDUList([fits.PrimaryHDU(),
+                  fits.ImageHDU(np.zeros((32, 32), dtype='int16'), name='SCI'),
+                  peakup]).writeto(path)
+    with fits.open(path) as hdulist:
+        data = fill_hdu_dictionary(hdulist[2], 2, 'STIS', str(path),
+                                   primary_header=hdulist[0].header)['data']
+    assert data['data_class'] == 'Array_1D'
+    assert data['axis_names'] == ['Scan Step']
+    assert data['elements'] == [3]
+
+
 def test_fill_hdu_dictionary_wfpc2_detectors(tmp_path):
     # A WFPC2 c0m-like primary array stacks the four detectors
     path = tmp_path / 'u2xx0101t_c0m.fits'

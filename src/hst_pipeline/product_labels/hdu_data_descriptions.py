@@ -45,6 +45,9 @@ DESCRIPTIONS = {
                 'exposure began.',
     'SNAP2'   : 'Instrument and telescope parameters collected during the course of the '
                 'exposure.',
+    'PEAKUP'  : 'Array of the counts measured at each step of the peak-up scan of this '
+                'STIS target acquisition; the {name} {noun}, HDU[{hdu}], is the '
+                'confirmation image taken after the scan.',
 
 # These are just for NICMOS and I'm not sure what they mean
     'MNCIRSPD': 'NICMOS Cooling System (NCS) telemetry: CIrc Rot SPeeD.',
