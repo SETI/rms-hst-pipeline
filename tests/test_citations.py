@@ -1054,6 +1054,45 @@ def test_create_from_file_reads_cycle_0_mast_page(tmp_path):
     assert 'HST Cycle 0 Program 1086, 1991.' in info.description
 
 
+@pytest.mark.parametrize('title,cycle,expected', [
+    # Titles of programs in the pipeline's MAST queries
+    ('Io, Europa and Ganymede Below 3000 a - Cycle 0', 0, True),
+    ('CO on Mars - Cycle 3 - High', 3, True),
+    ('Opportunity Occultations by Small Bodies - CYC2HIGH', 2, True),
+    ('Far UV Observations of the Giant Planets-CYCLE1 Saturn/Uranus', 1, True),
+    ('Cycle 4 DD HST Observations of Comet Shoemaker-Levy (1993E)', 4, True),
+    ('Search for Evidence of Active Ice Volcanism on Europa Cycle 3 - High, '
+     'Carryover to Cycle 4', 4, True),
+    ('Spectropolarimetry of QSOs, Blazars and AGN: Cycles 4 Observations', 4, True),
+    ('High Speed Astrometry - A Search for Planetary Companions to Low-Mass Stars '
+     'Cycle One', 1, True),
+    ('WFPC2 Cycle 11 UV Earth Flats', 11, True),
+    # A different cycle is not a repetition
+    ('High Resolution Spectroscopy of Venus Clouds-Cyc 3 High', 4, False),
+    ('WFPC2 Cycle 11 UV Earth Flats', 1, False),
+    # Words that merely begin with "cyc"
+    ('UV Cyclotron Spectroscopy of the High- Field Polar UZ Fornacis', 7, False),
+    ('Galaxy Recycling in Clusters', 9, False),
+    ('Excitation Processes for the Outer Planet UV Emissions: Future-Cycle '
+     'Continuation', 2, False),
+    ('Do Neptune and Pluto Have Rings?', 1, False),
+])
+def test_title_names_cycle(title, cycle, expected):
+    info = Citation_Information('x.pro', 1234, '', cycle, ['A. Author'], title, 0, 0)
+    assert info.title_names_cycle == expected
+    designation = 'HST Program 1234' if expected else f'HST Cycle {cycle} Program 1234'
+    assert info.program_designation == designation
+
+
+def test_description_does_not_repeat_the_cycle(tmp_path):
+    # 1285's MAST title ends with its cycle
+    page = (MAST_PAGE_1086.replace('<b>Cycle: </b>1', '<b>Cycle: </b>0')
+                          .replace('DO NEPTUNE AND PLUTO HAVE RINGS?',
+                                   'IO, EUROPA AND GANYMEDE BELOW 3000 A - CYCLE 0'))
+    info = Citation_Information.create_from_file(write_mast_page(tmp_path, page))
+    assert info.description.endswith(' - Cycle 0", HST Program 1086, 1991.')
+
+
 def test_publication_year_of_an_unknown_cycle(tmp_path):
     info = Citation_Information.create_from_file(write_mast_page(tmp_path))
     info.cycle = 99
