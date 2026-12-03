@@ -1044,6 +1044,23 @@ def test_create_from_file_reads_mast_page(tmp_path):
     assert 'HST Cycle 1 Program 1086, 1992.' in info.description
 
 
+def test_create_from_file_reads_cycle_0_mast_page(tmp_path):
+    # Programs from before Cycle 1, e.g., 1431 and 2890, are Cycle 0 on MAST; their
+    # publication year is the end of Cycle 0
+    page = MAST_PAGE_1086.replace('<b>Cycle: </b>1', '<b>Cycle: </b>0')
+    info = Citation_Information.create_from_file(write_mast_page(tmp_path, page))
+    assert info.cycle == 0
+    assert info.publication_year == '1991'
+    assert 'HST Cycle 0 Program 1086, 1991.' in info.description
+
+
+def test_publication_year_of_an_unknown_cycle(tmp_path):
+    info = Citation_Information.create_from_file(write_mast_page(tmp_path))
+    info.cycle = 99
+    with pytest.raises(ValueError, match='HST Cycle 99 of program 1086'):
+        info.publication_year
+
+
 def test_fix_title_common_two_letter_words():
     # Common two-letter words in all-caps titles are not taken for acronyms
     assert fix_title('DO NEPTUNE AND PLUTO HAVE RINGS?') == 'Do Neptune and Pluto Have Rings?'
