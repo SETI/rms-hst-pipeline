@@ -9,8 +9,10 @@ import julian
 import numpy
 import os
 import pdslogger
+import re
 import requests
 import time
+from collections import defaultdict
 from urllib.parse import quote
 
 from astroquery.exceptions import RemoteServiceError
@@ -201,6 +203,111 @@ def is_retrievable_row(row):
     instrument = str(row['instrument_name']).partition('/')[0].upper()
     return instrument in NON_MOVING_INSTRUMENTS
 
+# Kinds of proposal that test the telescope rather than observe targets: orbital
+# verification, calibration, science verification, servicing mission orbital
+# verification, and engineering programs. The kind is the part of MAST's proposal_type
+# before any "/", e.g., "OV" in "OV/WFC". MAST flags some of their targets as moving that
+# are not solar system bodies, e.g., the anti-Sun pointings of 01478 and the standard star
+# of 04123, but others observe planets, e.g., Saturn in 11055 (CAL/ACS) or Titan in 02145
+# (SV/OLT). So their observations are retrieved only if they have a solar system target
+# (see is_solar_system_classification).
+TEST_PROPOSAL_TYPES = ('OV', 'CAL', 'SV', 'SMOV', 'ENG')
+
+# MAST names servicing mission orbital verification programs by the servicing mission,
+# not "SMOV": "SMC/FOS", "SM2/STIS", "SM3/ACS", "SM4/WFC3", "SME/OTA", etc.
+SERVICING_MISSION_TYPE = re.compile(r'SM[0-9A-Z]$')
+
+# Words of MAST's target_classification that describe a solar system target, e.g.,
+# "PLANET; SATURN", "SOLAR SYSTEM;SATELLITE IO", "COMET 46P/WIRTANEN", or "OFFSET; PLANET
+# MARS". The targets of test programs that are not solar system bodies are classified
+# otherwise, e.g., "CALIBRATION;ANTISUN" or "OTHER; SLEW WHILE EXPOSING".
+SOLAR_SYSTEM_CLASSIFICATION = re.compile(r'\b(SOLAR SYSTEM|PLANET|DWARF-PLANET|SATELLITE|'
+                                         r'ASTEROID|COMET|KBO|KUIPER|TNO|RING|FEATURE|'
+                                         r'TORUS)\b')
+
+def _row_string(row, column):
+    """The value of a column in an observation row, in upper case, or an empty string if
+    it is missing or masked."""
+    try:
+        value = row[column]
+    except KeyError:
+        return ''
+    if numpy.ma.is_masked(value):
+        return ''
+    return str(value).strip().upper()
+
+def proposal_type_kind(row):
+    """Return the kind of proposal an observation row belongs to: the part of MAST's
+    proposal_type before any "/", in upper case, or an empty string if it is missing.
+
+    Input:
+        row    an observation table row.
+
+    Returns:    the kind of proposal, e.g., "GO", "CAL", or "SM3".
+    """
+    return _row_string(row, 'proposal_type').partition('/')[0].strip()
+
+def is_test_proposal_row(row):
+    """Check if an observation row belongs to a program that tests the telescope: one of
+    TEST_PROPOSAL_TYPES or a servicing mission orbital verification program.
+
+    Input:
+        row    an observation table row.
+
+    Returns:    True if the observation belongs to a test program.
+    """
+    kind = proposal_type_kind(row)
+    return kind in TEST_PROPOSAL_TYPES or bool(SERVICING_MISSION_TYPE.match(kind))
+
+def is_solar_system_classification(row):
+    """Check if MAST's target_classification of an observation row describes a solar
+    system target.
+
+    Input:
+        row    an observation table row.
+
+    Returns:    True if the classification names a solar system target; False if it
+                does not or is missing.
+    """
+    return bool(SOLAR_SYSTEM_CLASSIFICATION.search(_row_string(row,
+                                                               'target_classification')))
+
+def is_rejected_test_row(row):
+    """Check if an observation row should not be retrieved because it belongs to a program
+    that tests the telescope and its target is not a solar system body. An observation
+    of a science program, or one without a proposal_type, is never rejected here.
+
+    Input:
+        row    an observation table row.
+
+    Returns:    True if the observation should not be retrieved.
+    """
+    return is_test_proposal_row(row) and not is_solar_system_classification(row)
+
+def remove_rejected_test_rows(table, logger=None):
+    """Return a copy of an observation table without the observations rejected by
+    is_rejected_test_row, logging each proposal from which any were removed.
+
+    Input:
+        table     an observation table from MAST query.
+        logger    pdslogger to use; None for default EasyLogger.
+
+    Returns:    the table without the rejected observations.
+    """
+    logger = logger or pdslogger.EasyLogger()
+    rejected = defaultdict(set)
+    for row in table:
+        if is_rejected_test_row(row):
+            key = (str(row['proposal_id']), str(row['proposal_type']))
+            rejected[key].add(str(row['target_name']))
+    if not rejected:
+        return table
+
+    for ((proposal_id, proposal_type), targets) in sorted(rejected.items()):
+        logger.info(f'Skip proposal {proposal_id} ({proposal_type}) observations of '
+                    f'targets other than solar system bodies: {", ".join(sorted(targets))}')
+    return filter_table(lambda row: not is_rejected_test_row(row), table)
+
 def query_mast_slice(proposal_id=None,
                      instrument=None,
                      start_date=START_DATE,
@@ -213,7 +320,9 @@ def query_mast_slice(proposal_id=None,
 
     Only moving-target observations are returned, except that when a proposal id is
     given, the observations of NON_MOVING_INSTRUMENTS (FGS, HSP) are returned as well,
-    whatever their target.
+    whatever their target. Observations of programs that test the telescope (orbital
+    verification, calibration, etc.) are returned only if their target is a solar system
+    body; see is_rejected_test_row.
 
     Input:
         proposal_id    a proposal id.
@@ -265,6 +374,8 @@ def query_mast_slice(proposal_id=None,
 
     if filter_locally and len(table):
         table = filter_table(is_retrievable_row, table)
+    if len(table):
+        table = remove_rejected_test_rows(table, logger)
     return table
 
 def filter_table(row_predicate, table):

@@ -41,6 +41,11 @@ def retrieve_hst_visit(proposal_id, visit, logger=None, testing=False):
 
     # Query MAST
     table = query_mast_slice(proposal_id=proposal_id, logger=logger)
+    if len(table) == 0:
+        # Nothing to retrieve, e.g., a calibration program; see query_mast_slice
+        logger.info(f'No observations of {proposal_id} to retrieve')
+        return 0
+
     filtered_products = get_filtered_products(table, visit, logger)
     files_dir = get_program_dir_path(proposal_id, visit, 'staging', testing)
 
