@@ -40,8 +40,9 @@ def _read_end_date():
 
 END_DATE = _read_end_date()
 
-# default number of connection retry when connecting to MAST failed.
-RETRY = 1
+# Number of attempts at each request to MAST (a query, a product list, or one file's
+# download) before giving up; see query_utils.with_retries.
+RETRY = 5
 
 # file directories, taken from the environment. Every variable below is required; see
 # _read_hst_dir() for what happens when one is missing.
@@ -186,8 +187,12 @@ MAST_DOWNLOAD_DIRNAME = 'mastDownload'
 # Suffix of each program directory under HST_BUNDLES: <HST_BUNDLES>/hst_<nnnnn>-deliverable/
 DELIVERABLE_SUFFIX = '-deliverable'
 
-# Prefix for files while downloading; stripped after all downloads succeed.
+# Prefix for files while downloading; stripped after all downloads succeed. A file with
+# this prefix is a complete download kept for a retry of its visit.
 DOWNLOAD_TMP_PREFIX = 'tmp_'
+
+# Suffix of a file still being downloaded
+PARTIAL_DOWNLOAD_SUFFIX = '.part'
 
 # Browse product files extension
 BROWSE_PROD_EXT = list(BROWSE_EXTENSIONS)

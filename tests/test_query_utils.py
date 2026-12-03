@@ -1,7 +1,35 @@
+import http.server
+import socket
+import socketserver
+import threading
+import time
+
 import pytest
+import requests
 from unittest import mock
 from astropy.table import Table
+from astroquery.exceptions import RemoteServiceError
 from hst_pipeline.hst_helper import query_utils
+
+
+LOCALHOST = 'http://127.0.0.1:'
+
+
+@pytest.fixture(autouse=True)
+def no_waits_and_no_network(monkeypatch):
+    """Retry without waiting, and fail any test that would reach a server other than one
+    of its own on localhost."""
+    monkeypatch.setattr(query_utils, 'RETRY_WAITS', (0,))
+    session_get = requests.Session.get
+    def get(url, *args, **kwargs):
+        assert url.startswith(LOCALHOST), f'test tried to use the network: {url}'
+        with requests.Session() as session:
+            return session_get(session, url, *args, **kwargs)
+    def guarded_session_get(self, url, *args, **kwargs):
+        assert url.startswith(LOCALHOST), f'test tried to use the network: {url}'
+        return session_get(self, url, *args, **kwargs)
+    monkeypatch.setattr(requests, 'get', get)
+    monkeypatch.setattr(requests.Session, 'get', guarded_session_get)
 
 
 def make_obs_table():
@@ -228,36 +256,34 @@ def test_download_files(monkeypatch):
 
 
 def test_download_files_overwrites_existing_with_filename_fn(tmp_path, monkeypatch):
+    # A file at the download path that is not the size MAST lists is downloaded again
     calls = []
 
-    def fake_download_file(uri, *, local_path=None, cache=True, cloud_only=False):
-        calls.append((uri, local_path, cache))
+    def fake_download_mast_file(uri, local_path, expected_size=None, session=None):
+        calls.append((uri, local_path, expected_size))
         with open(local_path, 'w') as f:
             f.write('new')
-        return 'COMPLETE', None, None
 
-    class FakeObs:
-        download_file = staticmethod(fake_download_file)
-
-    monkeypatch.setattr(query_utils, 'Observations', FakeObs)
+    monkeypatch.setattr(query_utils, 'download_mast_file', fake_download_mast_file)
 
     row = {
         'obs_collection': 'HST',
         'obs_id': 'obs1',
         'productFilename': 'file.trl',
         'dataURI': 'mast:HST/product/file.trl',
+        'size': 3,
     }
     product_dir = tmp_path / 'mastDownload' / 'HST' / 'obs1'
     product_dir.mkdir(parents=True)
     existing = product_dir / 'tmp_file.trl'
-    existing.write_text('old')
+    existing.write_text('older')
 
-    query_utils.download_files(
+    assert query_utils.download_files(
         [row], str(tmp_path), filename_fn=lambda r: f'tmp_{r["productFilename"]}'
-    )
+    ) == 1
 
     assert existing.read_text() == 'new'
-    assert calls == [('mast:HST/product/file.trl', str(existing), False)]
+    assert calls == [('mast:HST/product/file.trl', str(existing), 3)]
 
 
 def test_rename_tmp_prefixed_downloads_overwrites_existing(tmp_path):
@@ -287,3 +313,283 @@ def test_rename_tmp_prefixed_downloads_skips_non_prefixed(tmp_path):
     f.write_text('data')
     query_utils.rename_tmp_prefixed_downloads(str(tmp_path))
     assert f.read_text() == 'data'
+
+
+##########################################################################################
+# Retries
+##########################################################################################
+
+def _http_error(status):
+    response = requests.Response()
+    response.status_code = status
+    return requests.exceptions.HTTPError(f'{status} error', response=response)
+
+
+@pytest.mark.parametrize('error,expected', [
+    (requests.exceptions.ReadTimeout('read timed out'), True),
+    (requests.exceptions.ConnectionError('connection reset'), True),
+    (requests.exceptions.ChunkedEncodingError('truncated'), True),
+    (RemoteServiceError('MAST is busy'), True),
+    (query_utils.IncompleteDownloadError('short file'), True),
+    (TimeoutError('timed out'), True),
+    (ConnectionError('refused'), True),
+    (_http_error(503), True),
+    (_http_error(429), True),
+    (_http_error(404), False),
+    (ValueError('bad'), False),
+])
+def test_is_retryable(error, expected):
+    assert query_utils.is_retryable(error) == expected
+
+
+class _Flaky:
+    """A function that raises the given errors in turn, then returns 'done'."""
+    def __init__(self, *errors):
+        self.errors = list(errors)
+        self.calls = 0
+    def __call__(self):
+        self.calls += 1
+        if self.errors:
+            raise self.errors.pop(0)
+        return 'done'
+
+
+def test_with_retries_succeeds_after_failures(monkeypatch):
+    monkeypatch.setattr(query_utils, 'RETRY_WAITS', (10, 30))
+    sleeps = []
+    monkeypatch.setattr(query_utils.time, 'sleep', sleeps.append)
+    func = _Flaky(requests.exceptions.ReadTimeout('stalled'),
+                  RemoteServiceError('busy'),
+                  requests.exceptions.ConnectionError('reset'))
+    logger = query_utils.pdslogger.EasyLogger()
+    assert query_utils.with_retries(func, 'MAST query', logger, max_retries=5) == 'done'
+    assert func.calls == 4
+    assert sleeps == [10, 30, 30]       # the last wait repeats
+    assert sum('retry #' in m for m in logger.messages) == 3
+
+
+def test_with_retries_gives_up(monkeypatch):
+    func = _Flaky(*[requests.exceptions.ReadTimeout(f'stall {k}') for k in range(5)])
+    with pytest.raises(requests.exceptions.ReadTimeout, match='stall 2'):
+        query_utils.with_retries(func, 'MAST query', max_retries=3)
+    assert func.calls == 3
+
+
+def test_with_retries_does_not_retry_a_missing_file():
+    func = _Flaky(_http_error(404))
+    with pytest.raises(requests.exceptions.HTTPError):
+        query_utils.with_retries(func, 'Download', max_retries=5)
+    assert func.calls == 1
+
+
+def test_with_retries_does_not_catch_other_errors():
+    func = _Flaky(ValueError('bug'))
+    with pytest.raises(ValueError):
+        query_utils.with_retries(func, 'MAST query', max_retries=5)
+    assert func.calls == 1
+
+
+def test_query_mast_slice_retries_astroquery_errors(monkeypatch):
+    # The errors MAST queries actually raise, which are not the built-in ConnectionError
+    # or TimeoutError
+    flaky = _Flaky(requests.exceptions.ReadTimeout('stalled'), RemoteServiceError('busy'))
+    class FlakyObs:
+        @staticmethod
+        def query_criteria(**kwargs):
+            flaky()
+            return make_obs_table()
+    monkeypatch.setattr(query_utils, 'Observations', FlakyObs)
+    assert len(query_utils.query_mast_slice(proposal_id='12345', max_retries=3)) == 3
+    assert flaky.calls == 3
+
+
+def test_query_mast_slice_reports_the_last_error(monkeypatch):
+    class FailingObs:
+        @staticmethod
+        def query_criteria(**kwargs):
+            raise requests.exceptions.ReadTimeout('stalled')
+    monkeypatch.setattr(query_utils, 'Observations', FailingObs)
+    with pytest.raises(RuntimeError, match='after 2 attempt.*ReadTimeout: stalled'):
+        query_utils.query_mast_slice(proposal_id='12345', max_retries=2)
+
+
+def test_get_product_list_retries(monkeypatch):
+    flaky = _Flaky(requests.exceptions.ConnectionError('reset'))
+    class FlakyObs:
+        @staticmethod
+        def get_product_list(table):
+            flaky()
+            return table
+    monkeypatch.setattr(query_utils, 'Observations', FlakyObs)
+    assert query_utils.get_product_list('table') == 'table'
+    assert flaky.calls == 2
+
+
+##########################################################################################
+# Downloads
+##########################################################################################
+
+class _FakeResponse:
+    """A streamed response yielding the given chunks; an exception among them is raised
+    when reached."""
+    def __init__(self, chunks, status=200):
+        self.chunks = chunks
+        self.status_code = status
+    def __enter__(self):
+        return self
+    def __exit__(self, *args):
+        return False
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise _http_error(self.status_code)
+    def iter_content(self, chunk_size):
+        for chunk in self.chunks:
+            if isinstance(chunk, Exception):
+                raise chunk
+            yield chunk
+
+
+class _FakeSession:
+    def __init__(self, *responses):
+        self.responses = list(responses)
+        self.requests = []
+    def get(self, url, stream, timeout):
+        self.requests.append((url, stream, timeout))
+        return self.responses.pop(0)
+
+
+def test_download_mast_file(tmp_path):
+    path = str(tmp_path / 'tmp_u3es1001t_c0m.fits')
+    session = _FakeSession(_FakeResponse([b'abc', b'de']))
+    query_utils.download_mast_file('mast:HST/product/u3es1001t_c0m.fits', path, 5,
+                                   session)
+    assert open(path, 'rb').read() == b'abcde'
+    assert sorted(p.name for p in tmp_path.iterdir()) == ['tmp_u3es1001t_c0m.fits']
+    assert session.requests == [
+        ('https://mast.stsci.edu/api/v0.1/Download/file'
+         '?uri=mast:HST/product/u3es1001t_c0m.fits', True, query_utils.DOWNLOAD_TIMEOUT)
+    ]
+
+
+@pytest.mark.parametrize('chunks,error', [
+    ([b'abc'], query_utils.IncompleteDownloadError),            # short file
+    ([b'abc', requests.exceptions.ConnectionError('read timed out')],   # stalled
+     requests.exceptions.ConnectionError),
+])
+def test_download_mast_file_leaves_nothing_on_failure(tmp_path, chunks, error):
+    path = str(tmp_path / 'tmp_file.fits')
+    with pytest.raises(error):
+        query_utils.download_mast_file('mast:HST/product/file.fits', path, 5,
+                                       _FakeSession(_FakeResponse(chunks)))
+    assert list(tmp_path.iterdir()) == []
+
+
+class _StallingHandler(http.server.BaseHTTPRequestHandler):
+    """Sends the headers and part of the body of a 10-byte file, then goes silent."""
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header('Content-Length', '10')
+        self.end_headers()
+        self.wfile.write(b'abc')
+        self.wfile.flush()
+        time.sleep(3)
+    def log_message(self, *args):
+        pass
+
+
+def test_download_mast_file_times_out_on_a_stalled_server(tmp_path, monkeypatch):
+    # The download that once hung for hours now gives up when the server goes silent
+    # TCPServer, not HTTPServer, which looks up the host's name and can take seconds
+    server = socketserver.TCPServer(('127.0.0.1', 0), _StallingHandler)
+    thread = threading.Thread(target=server.handle_request, daemon=True)
+    thread.start()
+    monkeypatch.setattr(query_utils, 'MAST_DOWNLOAD_URL',
+                        f'{LOCALHOST}{server.server_address[1]}/download')
+    monkeypatch.setattr(query_utils, 'DOWNLOAD_TIMEOUT', (5, 0.5))
+    path = str(tmp_path / 'tmp_file.fits')
+    start = time.monotonic()
+    with pytest.raises((requests.exceptions.ConnectionError, socket.timeout)):
+        query_utils.download_mast_file('mast:HST/product/file.fits', path)
+    assert time.monotonic() - start < 2.5
+    assert list(tmp_path.iterdir()) == []
+    thread.join(timeout=5)
+    server.server_close()
+
+
+def _product_row(name, size=4):
+    return {'obs_collection': 'HST', 'obs_id': name[:9], 'productFilename': name,
+            'dataURI': f'mast:HST/product/{name}', 'size': size}
+
+
+def test_download_files_retries_each_file(tmp_path, monkeypatch):
+    # A failure of one file retries that file only
+    failures = {'b_raw.fits': [requests.exceptions.ReadTimeout('stalled')]}
+    calls = []
+    def fake_download_mast_file(uri, local_path, expected_size=None, session=None):
+        name = uri.rpartition('/')[2]
+        calls.append(name)
+        if failures.get(name):
+            raise failures[name].pop(0)
+        with open(local_path, 'w') as f:
+            f.write('data')
+    monkeypatch.setattr(query_utils, 'download_mast_file', fake_download_mast_file)
+    rows = [_product_row('a_raw.fits'), _product_row('b_raw.fits'),
+            _product_row('c_raw.fits')]
+    assert query_utils.download_files(rows, str(tmp_path),
+                                      filename_fn=query_utils.tmp_download_filename) == 3
+    assert calls == ['a_raw.fits', 'b_raw.fits', 'b_raw.fits', 'c_raw.fits']
+
+
+def test_download_files_resumes_a_failed_visit(tmp_path, monkeypatch):
+    # Complete downloads left by a failed attempt are kept; a file that is the wrong
+    # size, or whose size MAST does not list, is downloaded again
+    base = tmp_path / 'mastDownload' / 'HST'
+    for name, text in [('a_raw.fits', 'data'), ('b_raw.fits', 'da'),
+                       ('c_raw.fits', 'data')]:
+        (base / name[:9]).mkdir(parents=True, exist_ok=True)
+        (base / name[:9] / f'tmp_{name}').write_text(text)
+    calls = []
+    def fake_download_mast_file(uri, local_path, expected_size=None, session=None):
+        calls.append(uri.rpartition('/')[2])
+        with open(local_path, 'w') as f:
+            f.write('data')
+    monkeypatch.setattr(query_utils, 'download_mast_file', fake_download_mast_file)
+    rows = [_product_row('a_raw.fits'), _product_row('b_raw.fits'),
+            _product_row('c_raw.fits', size=None), _product_row('d_raw.fits')]
+    assert query_utils.download_files(rows, str(tmp_path),
+                                      filename_fn=query_utils.tmp_download_filename) == 3
+    assert calls == ['b_raw.fits', 'c_raw.fits', 'd_raw.fits']
+
+
+def test_download_files_gives_up_on_a_file(tmp_path, monkeypatch):
+    def failing_download(uri, local_path, expected_size=None, session=None):
+        raise requests.exceptions.ReadTimeout('stalled')
+    monkeypatch.setattr(query_utils, 'download_mast_file', failing_download)
+    with pytest.raises(requests.exceptions.ReadTimeout):
+        query_utils.download_files([_product_row('a_raw.fits')], str(tmp_path),
+                                   max_retries=2)
+
+
+@pytest.mark.parametrize('size,expected', [(1024, 1024), (None, None), ('12', 12)])
+def test_listed_size(size, expected):
+    assert query_utils.listed_size({'size': size}) == expected
+
+
+def test_listed_size_masked_or_missing():
+    table = Table({'size': [5, 0]}, masked=True)
+    table['size'].mask = [False, True]
+    assert query_utils.listed_size(table[0]) == 5
+    assert query_utils.listed_size(table[1]) is None
+    assert query_utils.listed_size({}) is None
+
+
+def test_partial_downloads_are_removed_not_renamed(tmp_path):
+    base = tmp_path / 'mastDownload' / 'HST' / 'obs1'
+    base.mkdir(parents=True)
+    (base / 'tmp_a.fits').write_text('done')
+    (base / 'tmp_b.fits.part').write_text('half')
+    query_utils.rename_tmp_prefixed_downloads(str(tmp_path))
+    assert sorted(p.name for p in base.iterdir()) == ['a.fits', 'tmp_b.fits.part']
+    assert query_utils.remove_partial_downloads(str(tmp_path)) == 1
+    assert sorted(p.name for p in base.iterdir()) == ['a.fits']
+

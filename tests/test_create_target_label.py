@@ -95,17 +95,34 @@ def test_target_template_version_and_names():
     assert "<type>$target['type']$</type>" in text
 
 
+def test_pds_target_files_retries(monkeypatch):
+    # The PDS server once timed out finalize for two programs; it is now retried
+    from hst_pipeline.hst_helper import query_utils
+    monkeypatch.setattr(query_utils, 'RETRY_WAITS', (0,))
+    calls = []
+    class _Response:
+        text = ('<a href="planet.uranus_1.3.xml">planet.uranus_1.3.xml</a>'
+                '<a href="satellite.titan_1.1.xml">satellite.titan_1.1.xml</a>')
+        def raise_for_status(self):
+            pass
+    def get(url, timeout):
+        calls.append((url, timeout))
+        if len(calls) == 1:
+            raise ctl.requests.exceptions.ConnectTimeout('timed out')
+        return _Response()
+    monkeypatch.setattr(ctl.requests, 'get', get)
+    assert ctl.pds_target_files() == ['planet.uranus_1.3.xml', 'satellite.titan_1.1.xml']
+    assert calls == [(ctl.PDS_URL, ctl.PDS_URL_TIMEOUT)] * 2
+
+
 def test_create_target_label_once_per_lid(monkeypatch):
     # A target identified twice, with different alternate designations, gets one label.
     class _Response:
-        def __enter__(self):
-            return self
-        def __exit__(self, *args):
-            return False
-        def read(self):
-            return b'<a href="planet.uranus_1.3.xml">planet.uranus_1.3.xml</a>'
+        text = '<a href="planet.uranus_1.3.xml">planet.uranus_1.3.xml</a>'
+        def raise_for_status(self):
+            pass
 
-    monkeypatch.setattr(ctl.urllib.request, 'urlopen', lambda url: _Response())
+    monkeypatch.setattr(ctl.requests, 'get', lambda url, timeout: _Response())
     labels = []
     monkeypatch.setattr(ctl, 'create_collection_label',
                         lambda p_id, col, data, filename, *args: labels.append(filename))

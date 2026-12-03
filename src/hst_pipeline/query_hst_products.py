@@ -95,7 +95,7 @@ def query_hst_products(proposal_id, logger=None):
     # Download all TRL files
     trl_dir = create_program_dir(proposal_id=proposal_id, root_dir='staging')
     logger.info(f'Download all TRL files for {proposal_id} to {trl_dir}')
-    trl_products = get_trl_products(table)
+    trl_products = get_trl_products(table, logger)
 
     try:
         logger.info(f'Download trl products to {trl_dir}')
