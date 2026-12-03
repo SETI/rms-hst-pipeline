@@ -204,9 +204,15 @@ $IF(hst_dictionary["moving_target_flag"] == "UNK")
           <hst:moving_target_description xsi:nil="true" nilReason="unknown"></hst:moving_target_description>  <!--Missing moving target info-->
 $ELSE_IF(hst_dictionary["moving_target_flag"])
           <hst:moving_target_flag>true</hst:moving_target_flag>
+  $IF(not hst_dictionary["moving_target_keyword"])
+          <hst:moving_target_keyword xsi:nil="true" nilReason="missing"></hst:moving_target_keyword>  <!--No TARKEYn keywords-->
+  $END_IF
   $FOR(keyword,k,count=hst_dictionary["moving_target_keyword"])
           <hst:moving_target_keyword>$keyword$</hst:moving_target_keyword>$NOESCAPE("" if count <= 1 else f"  <!-- {k+1} of {count} -->")$
   $END_FOR
+  $IF(not hst_dictionary["moving_target_descriptions"])
+          <hst:moving_target_description xsi:nil="true" nilReason="missing"></hst:moving_target_description>  <!--No MT_LVn_m keywords-->
+  $END_IF
   $FOR(description,k,count=hst_dictionary["moving_target_descriptions"])
     $IF(len(description) > 40 and ',' in description)
           <hst:moving_target_description>$NOESCAPE("" if count <= 1 else f"  <!-- {k+1} of {count} -->")$

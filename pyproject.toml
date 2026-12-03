@@ -173,7 +173,8 @@ warn_unused_ignores = true
 # The package and its untyped dependencies are not checked; the gate stays on the test
 # code itself.
 module = ["hst_pipeline.*", "astropy.*", "astroquery.*", "julian.*", "pdslogger.*",
-          "picmaker.*", "targets.*", "fitsio.*", "bs4.*", "unidecode.*"]
+          "pdstemplate.*", "picmaker.*", "targets.*", "fitsio.*", "bs4.*",
+          "unidecode.*"]
 ignore_missing_imports = true
 
 [tool.bandit]

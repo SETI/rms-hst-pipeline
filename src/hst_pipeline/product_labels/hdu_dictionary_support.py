@@ -357,7 +357,9 @@ def fill_hdu_dictionary(hdu, index, instrument_id, filepath, logger=None,
         if naxis == 1:
             data_class = 'Array_1D'
             elements = [naxis1]
-            axis_names = ['Sample']
+            # A STIS linear peak-up (PKSEARCH = LINEARAXIS1/2) records counts at
+            # each step of its scan, e.g., o57ha3lhq_raw.fits (07316)
+            axis_names = ['Scan Step' if extname == 'PEAKUP' else 'Sample']
             is_empty = (naxis1 == 0)
         elif naxis == 2:
             data_class = 'Array_2D'
