@@ -19,6 +19,7 @@ from hst_pipeline.finalize_context import finalize_hst_context_directory
 from hst_pipeline.finalize_data_product import COL_DATA_LABEL_TEMPLATE
 from hst_pipeline.finalize_document import (copy_handbook_files,
                                             copy_mast_proposal_page,
+                                            create_document_collection_csv,
                                             expected_handbook_lids,
                                             finalize_hst_document_directory,
                                             get_document_files,
@@ -148,6 +149,24 @@ class TestLabelCreationsWithDataDict:
             'nicmos-data-handbook.lblx',
             'nicmos-instrument-handbook.lblx',
         ]
+
+    # A program without proposal files has no document of its own
+    @pytest.mark.parametrize('has_proposal_document,expected', [
+        (True, ['P,urn:nasa:pds:hst_07885:document:07885::1.0',
+                'S,urn:nasa:pds:hst_handbooks:document:nicmos-data-handbook']),
+        (False, ['S,urn:nasa:pds:hst_handbooks:document:nicmos-data-handbook']),
+    ])
+    def test_create_document_collection_csv(self, has_proposal_document, expected):
+        data_dict = {
+            'version_id': (1, 0),
+            'handbook_lids': ['urn:nasa:pds:hst_handbooks:document:nicmos-data-handbook'],
+            'has_proposal_document': has_proposal_document,
+        }
+        create_col_dir_in_bundle('7885', 'document', True)
+        create_document_collection_csv('7885', data_dict, None, True)
+        csv_path = f"{get_deliverable_path('7885', True)}/document/collection.csv"
+        with open(csv_path, newline='') as f:
+            assert f.read().splitlines() == expected
 
     # Test document label creation
     @pytest.mark.parametrize('p_id', [('7885')])

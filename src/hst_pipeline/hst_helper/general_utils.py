@@ -15,6 +15,7 @@ from . import (BROWSE_PROD_EXT,
                DOCUMENT_EXT_FOR_CITATION_INFO,
                INST_ID_DICT,
                LABEL_SUFFIX,
+               MAST_OBSERVATIONS_SUFFIX,
                MAST_PROPOSAL_SUFFIX,
                INST_PARAMS_DICT,
                PRIMARY_RES_DICT,
@@ -123,8 +124,9 @@ def get_citation_info(proposal_id, logger):
 
     Returns:    the Citation_Information object of the given proposal id.
 
-    Raises:     FileNotFoundError if the pipeline directory holds no proposal file to read
-                it from, i.e., hst-get-program-info has not been run for the proposal.
+    Raises:     FileNotFoundError if the pipeline directory holds no file to read it from,
+                i.e., hst-get-program-info has not been run for the proposal or found no
+                citation info.
     """
     formatted_proposal_id = get_formatted_proposal_id(proposal_id)
     if formatted_proposal_id in CITATION_INFO_DICT:
@@ -135,10 +137,12 @@ def get_citation_info(proposal_id, logger):
     pipeline_dir = get_program_dir_path(proposal_id, None, root_dir='pipeline')
 
     # In order of preference: the proposal files (.apt, then .pro; we can't read a pdf),
-    # then the MAST proposal search page saved for early programs that have neither.
+    # then the MAST proposal search page saved for early programs that have neither, then
+    # the summary of MAST's observation records saved for those whose page is empty.
     basenames = [f'{formatted_proposal_id}.{ext}'
                  for ext in DOCUMENT_EXT_FOR_CITATION_INFO]
     basenames.append(f'{formatted_proposal_id}{MAST_PROPOSAL_SUFFIX}')
+    basenames.append(f'{formatted_proposal_id}{MAST_OBSERVATIONS_SUFFIX}')
     for basename in basenames:
         file_path = f'{pipeline_dir}/{basename}'
         if os.path.isfile(file_path):
@@ -148,7 +152,8 @@ def get_citation_info(proposal_id, logger):
             return CITATION_INFO_DICT[formatted_proposal_id]
 
     exts = ', '.join('.' + ext for ext in DOCUMENT_EXT_FOR_CITATION_INFO)
-    message = (f'No proposal file ({exts}) or MAST proposal page for proposal id '
+    message = (f'No proposal file ({exts}), MAST proposal page, or summary of MAST '
+               f'observations for proposal id '
                f'{proposal_id} in {pipeline_dir}; run "hst-get-program-info '
                f'--proposal-id {proposal_id}" first')
     logger.error(message)

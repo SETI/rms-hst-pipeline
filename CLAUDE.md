@@ -189,7 +189,16 @@ High"), so the cycle isn't repeated (`Citation_Information.program_designation`)
 `finalize_document.get_document_files` puts the proposal files, or failing those the
 `<nnnnn>.html` page, in the bundle's `document/` collection; the page is copied
 without the MAST site's header and footer, so it begins with `<hr>` and the title. Its
-URL and retrieval date go in an `External_Reference` in the document label. `program-info.txt` (the
+URL and retrieval date go in an `External_Reference` in the document label. If that page is
+empty too (MAST has no proposal information, e.g., 03064 or 04113), the citation comes
+from MAST's observation records of the program (`obs_title`, `proposal_pi`,
+`proposal_type`), summarized in `<nnnnn>-mast-observations.json` in the pipeline
+directory, which isn't delivered (`citation_information_from_mast.
+citation_information_from_observations`). A scheduling priority ending the title (" -
+HIGH") is dropped. The cycle is the one the title names, or Cycle 0 if every observation
+ended before Cycle 1 began (1 July 1991); otherwise there's no citation. Such a program
+has no document of its own, so its document collection holds only the handbooks, and its
+investigation's description says no abstract is available. `program-info.txt` (the
 cleaned-up citation) stays in the pipeline directory and is not delivered.
 
 `HST_HANDBOOKS` names the HST handbooks bundle (e.g., `/Volumes/Data-SSD/HST_HANDBOOKS`;

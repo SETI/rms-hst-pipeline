@@ -2,11 +2,16 @@
 # citations/citation_information_from_mast.py
 #
 # Extract citation information from a MAST proposal search page, the fallback for early
-# programs that have no Phase 2 file (.apt or .pro) at STScI.
+# programs that have no Phase 2 file (.apt or .pro) at STScI, or, for those whose page is
+# empty, from a summary of MAST's observation records.
 ##########################################################################################
 
 import html
+import json
 import re
+from collections import Counter
+
+from .cycles import cycles_in_title
 
 # The page for a proposal, e.g., https://archive.stsci.edu/proposal_search.php?id=1086&...
 # contains (on separate lines, among others):
@@ -82,3 +87,111 @@ def citation_information_from_mast(filename):
     abstract = REVISION_HISTORY_REGEX.sub('', abstract)
 
     return (propno, category, cycle, [pi], title, 0, 0, abstract)
+
+##########################################################################################
+# From MAST's observation records
+##########################################################################################
+
+# Some observation titles end with the program's scheduling priority, e.g., "Search for
+# Evidence of Active Ice Volcanism on Europa Cycle3 - High"; it is not part of the title.
+PRIORITY_SUFFIX_REGEX = re.compile(r'[\s/-]*\b(?:HIGH|MEDIUM|LOW)\s*$', re.I)
+
+# Cycle 1 began on 1 July 1991 (MJD 48438); a program observed only before then belongs
+# to Cycle 0, the verification period after launch.
+CYCLE_1_START_MJD = 48438.0
+
+def summarize_observations(table):
+    """Return the citation info that MAST's observation records give for a program, as a
+    dictionary with keys "proposal_id", "proposal_type", "proposal_pi", "obs_title", and
+    "last_observation_mjd". Each string is the one most observations give.
+
+    Input:
+        table    MAST's observation table for the program, unfiltered.
+
+    Returns:    the dictionary.
+
+    Raises:     ValueError if the table is empty.
+    """
+    if len(table) == 0:
+        raise ValueError('MAST has no observation records')
+
+    def most_common(column):
+        values = [str(value).strip() for value in table[column]
+                  if str(value).strip() not in ('', '--')]
+        return Counter(values).most_common(1)[0][0] if values else ''
+
+    return {
+        'proposal_id': int(most_common('proposal_id') or 0),
+        'proposal_type': most_common('proposal_type'),
+        'proposal_pi': most_common('proposal_pi'),
+        'obs_title': most_common('obs_title'),
+        'last_observation_mjd': max(float(value) for value in table['t_max']),
+    }
+
+def write_observation_summary(summary, filename):
+    """Write a summary from summarize_observations() as JSON.
+
+    Input:
+        summary     the dictionary.
+        filename    the path of the file to write.
+    """
+    with open(filename, 'w', encoding='utf-8') as f:
+        json.dump(summary, f, indent=2)
+        f.write('\n')
+
+def cycle_of_observations(title, last_observation_mjd):
+    """Return the cycle of a program known only from MAST's observation records: the
+    cycle its title names (the last, if it names several, as in "... Cycle 3 - High,
+    Carryover to Cycle 4"), or Cycle 0 if it was observed only before Cycle 1 began.
+
+    Input:
+        title                   the program's title.
+        last_observation_mjd    the MJD of the end of its last observation.
+
+    Returns:    the cycle number.
+
+    Raises:     ValueError if neither gives the cycle.
+    """
+    cycles = cycles_in_title(title)
+    if cycles:
+        return cycles[-1]
+    if last_observation_mjd < CYCLE_1_START_MJD:
+        return 0
+    raise ValueError('cannot tell the cycle from the title or the observation dates')
+
+def citation_information_from_observations(filename):
+    """Return tuple (propno, category, cycle, authors, title, submission_year,
+    timing_year, abstract) from a summary of MAST's observation records written by
+    write_observation_summary().
+
+    The records name only the PI, so the PI is the only author, and they have no
+    abstract. They give no submission or timing year, so both are returned as zero and the
+    publication year falls back to the end of the cycle.
+
+    Input:
+        filename    path to the JSON summary.
+
+    Returns:    the tuple of citation information.
+
+    Raises:     ValueError if the summary lacks the proposal number, PI, or title, or the
+                cycle cannot be told; see cycle_of_observations().
+    """
+    with open(filename, encoding='utf-8') as f:
+        summary = json.load(f)
+
+    propno = int(summary.get('proposal_id') or 0)
+    if not propno:
+        raise ValueError('missing proposal number in ' + filename)
+    pi = summary.get('proposal_pi', '').strip()
+    if not pi:
+        raise ValueError('missing PI in ' + filename)
+    title = PRIORITY_SUFFIX_REGEX.sub('', summary.get('obs_title', '')).strip()
+    if not title:
+        raise ValueError('missing title in ' + filename)
+
+    try:
+        cycle = cycle_of_observations(title, summary['last_observation_mjd'])
+    except ValueError as e:
+        raise ValueError(f'{e} in {filename}') from None
+
+    return (propno, summary.get('proposal_type', ''), cycle, [pi], title, 0, 0, '')

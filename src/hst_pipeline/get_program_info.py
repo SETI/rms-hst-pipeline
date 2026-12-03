@@ -12,7 +12,8 @@
 #   - Save the newly downloaded files.
 # - Generate the new program-info.txt with a possibly modified citation.
 # - If there is no .apt or .pro file (as for early programs), fall back to the MAST
-#   proposal search page for the citation info.
+#   proposal search page for the citation info, or, if that page is empty, to MAST's
+#   observation records.
 ##########################################################################################
 
 import os
@@ -23,8 +24,13 @@ import urllib.parse
 import urllib.request
 
 from hst_pipeline.citations import Citation_Information
+from hst_pipeline.citations.citation_information_from_mast import (
+    summarize_observations,
+    write_observation_summary,
+)
 from hst_pipeline.hst_helper import (DOCUMENT_EXT,
                                      DOCUMENT_EXT_FOR_CITATION_INFO,
+                                     MAST_OBSERVATIONS_SUFFIX,
                                      MAST_PROPOSAL_SUFFIX,
                                      MAST_PROPOSAL_URL,
                                      PROGRAM_INFO_FILE)
@@ -32,6 +38,8 @@ from hst_pipeline.hst_helper.fs_utils import (backup_file,
                                               backup_time,
                                               get_formatted_proposal_id,
                                               get_program_dir_path)
+from hst_pipeline.hst_helper.query_utils import (RETRYABLE_ERRORS,
+                                                 query_program_observations)
 
 def get_program_info(proposal_id, download_dir=None, logger=None):
     """Download proposal files and generate PROGRAM_INFO_FILE for the given proposal ID.
@@ -206,7 +214,39 @@ def download_mast_proposal_page(proposal_id, download_dir, logger=None, now=None
         create_program_info_file(filepath)
     except ValueError as e:
         # The page has no proposal information, e.g., MAST has no such proposal
-        logger.error(f'No citation info for {proposal_id} in {url}: {e}')
+        logger.info(f'No citation info for {proposal_id} in {url}: {e}')
+        if os.path.exists(filepath):
+            os.remove(filepath)
+        return save_mast_observations(proposal_id, download_dir, logger)
+
+    return basename
+
+def save_mast_observations(proposal_id, download_dir, logger=None):
+    """Save a summary of MAST's observation records of a program and create
+    PROGRAM_INFO_FILE from it; the fallback for programs whose MAST proposal search page
+    is empty. The summary stays in the pipeline directory and is not delivered.
+
+    Input:
+        proposal_id     a proposal id.
+        download_dir    the directory to store the summary.
+        logger          pdslogger to use; None for default EasyLogger.
+
+    Returns:    the basename of the summary if its citation info could be read;
+                otherwise None.
+    """
+    logger = logger or pdslogger.EasyLogger()
+    formatted_proposal_id = get_formatted_proposal_id(proposal_id)
+    basename = f'{formatted_proposal_id}{MAST_OBSERVATIONS_SUFFIX}'
+    filepath = os.path.join(download_dir, basename)
+
+    logger.info(f'Using MAST observation records for the citation info of {proposal_id}')
+    try:
+        table = query_program_observations(proposal_id, logger)
+        write_observation_summary(summarize_observations(table), filepath)
+        create_program_info_file(filepath)
+    except (ValueError,) + RETRYABLE_ERRORS as e:
+        logger.error(f'No citation info for {proposal_id} in MAST observation records: '
+                     f'{e}')
         if os.path.exists(filepath):
             os.remove(filepath)
         return None
