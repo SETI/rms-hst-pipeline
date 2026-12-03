@@ -10,15 +10,19 @@ from collections import defaultdict
 import json
 import os
 import pdslogger
-import urllib.request
+import requests
 from defusedxml import ElementTree
 
 from hst_pipeline.hst_helper.fs_utils import (get_context_products_path,
                                               get_deliverable_path)
 from hst_pipeline.hst_helper.general_utils import create_collection_label
+from hst_pipeline.hst_helper.query_utils import with_retries
 from hst_pipeline.product_labels.suffix_info import INSTRUMENT_NAMES, LABEL_SUFFIX
 
 PDS_URL = 'https://pds.nasa.gov/data/pds4/context-pds4/target/'
+
+# (connect, read) timeouts in seconds for the request for PDS_URL
+PDS_URL_TIMEOUT = (60, 300)
 
 TARGET_LABEL_TEMPLATE = 'TARGET_LABEL' + LABEL_SUFFIX
 TARGET_LABEL_VID = '1.0'     # the version_id in TARGET_LABEL.lblx
@@ -32,6 +36,24 @@ HOST_NAME = 'Hubble Space Telescope'
 HOST_TYPE = 'Host'
 INSTRUMENT_TYPE = 'Instrument'
 INSTRUMENT_LID_PREFIX = 'urn:nasa:pds:context:instrument:hst.'
+
+def pds_target_files(logger=None):
+    """Return the file names in the directory of PDS4 target context products, PDS_URL,
+    retrying the request if it fails (see query_utils.with_retries).
+
+    Input:
+        logger    pdslogger to use; None for default EasyLogger.
+
+    Returns:    the list of names linked from the directory page.
+    """
+    def fetch():
+        response = requests.get(PDS_URL, timeout=PDS_URL_TIMEOUT)
+        response.raise_for_status()
+        return response.text
+
+    html = with_retries(fetch, 'Request for the PDS target directory', logger)
+    soup = bs4.BeautifulSoup(html, 'html.parser')
+    return [a.string for a in soup.find_all('a') if a.string]
 
 def create_target_label(proposal_id, data_dict, logger=None):
     """Create target label under context collection if it doesn't exist in PDS page.
@@ -50,13 +72,8 @@ def create_target_label(proposal_id, data_dict, logger=None):
         logger.exception(ValueError)
         raise ValueError(f'Proposal id: {proposal_id} is not valid.')
 
-    # Download the list of existing PDS4 target context product labels into pds_targ_list
-    # bandit B310: PDS_URL is a fixed https URL, so no file: or custom scheme can reach it.
-    with urllib.request.urlopen(PDS_URL) as response:  # nosec B310
-        html = response.read()
-    soup = bs4.BeautifulSoup(html, 'html.parser')
-    a_tags = soup.find_all('a')
-    pds_targ_list = [a.string for a in a_tags if a.string]
+    # The list of existing PDS4 target context product labels
+    pds_targ_list = pds_target_files(logger)
 
     # Get the target info (name & type) from the passed in data dict, and check to see
     # if it exists in the pds_targ_list (from PDS page).

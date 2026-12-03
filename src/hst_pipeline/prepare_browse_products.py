@@ -32,8 +32,10 @@ from hst_pipeline.product_labels.suffix_info import (ACCEPTED_SUFFIXES,
 
 from hst_pipeline.hst_helper import (INST_ID_DICT,
                                      BROWSE_PROD_EXT,
+                                     DOWNLOAD_TMP_PREFIX,
                                      LABEL_SUFFIX,
-                                     MAST_DOWNLOAD_DIRNAME)
+                                     MAST_DOWNLOAD_DIRNAME,
+                                     PARTIAL_DOWNLOAD_SUFFIX)
 from hst_pipeline.hst_helper.fs_utils import (get_formatted_proposal_id,
                                               get_program_dir_path,
                                               get_instrument_id_from_fname,
@@ -101,7 +103,8 @@ def prepare_browse_products(proposal_id, visit, logger=None):
     A file that replaces one already filed (e.g., after a re-download) overwrites it. If
     two downloaded files share a basename, an identical repeat is dropped; a repeat with
     different content stays in the inbox and an error is logged. Directories left empty
-    in the inbox are removed. Hidden files, such as Finder's .DS_Store, are ignored.
+    in the inbox are removed. Hidden files, such as Finder's .DS_Store, are ignored, as
+    are unfinished downloads (DOWNLOAD_TMP_PREFIX, PARTIAL_DOWNLOAD_SUFFIX).
 
     Inputs:
         proposal_id    a proposal id.
@@ -132,6 +135,11 @@ def prepare_browse_products(proposal_id, visit, logger=None):
             file_path = os.path.join(root, file)
             if file.startswith('.'):    # e.g., Finder's .DS_Store
                 logger.debug(f'Hidden file ignored: {file_path}')
+                continue
+            if (file.startswith(DOWNLOAD_TMP_PREFIX)
+                    or file.endswith(PARTIAL_DOWNLOAD_SUFFIX)):
+                # Left by a failed download, for hst-retrieve-visit to finish
+                logger.info(f'Unfinished download left in place: {file_path}')
                 continue
             inst_id = get_instrument_id_from_fname(file)
             if inst_id is not None:

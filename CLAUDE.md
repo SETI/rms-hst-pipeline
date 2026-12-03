@@ -102,6 +102,18 @@ Each file is stored once in staging. `hst-retrieve-visit` downloads into
 `<HST_STAGING>/hst_<nnnnn>/<collection>/visit_<ss>/`, and `hst-label-products` labels
 the files there. Run them in that order.
 
+Every request to MAST (a query, a product list, or one file's download) is retried up to
+`RETRY` (5) times, waiting `query_utils.RETRY_WAITS` between attempts, when it fails in a
+way a later attempt may not repeat (`query_utils.with_retries`; astroquery and requests
+raise their own error classes, not the built-in `ConnectionError`/`TimeoutError`). Files
+are downloaded by `query_utils.download_mast_file`, not astroquery's
+`Observations.download_file`, which has no timeout; a server silent for
+`DOWNLOAD_TIMEOUT` raises. Each file is written as `.part`, then renamed to its
+`tmp_`-prefixed name, and the `tmp_` prefix is dropped only once the whole visit is
+downloaded. A failed `hst-retrieve-visit` keeps its complete `tmp_` files, so its retry
+downloads only the missing ones and those not the size MAST lists; `hst-prepare-browse`
+leaves `tmp_` and `.part` files in the inbox.
+
 A rerun redoes only the visits that `hst-query-products` finds changed: those whose
 MAST file list or TRL checksums differ from the visit's `products.txt` and
 `trl_checksums.txt` in `<HST_PIPELINE>/hst_<nnnnn>/visit_<ss>/`. It writes the new lists

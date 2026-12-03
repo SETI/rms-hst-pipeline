@@ -6,14 +6,20 @@
 ##########################################################################################
 
 import julian
+import numpy
 import os
 import pdslogger
+import requests
 import time
+from urllib.parse import quote
 
+from astroquery.exceptions import RemoteServiceError
 from astroquery.mast import Observations
+from astroquery.mast import conf as mast_conf
 from . import (BROWSE_PROD_EXT,
                DOWNLOAD_TMP_PREFIX,
                END_DATE,
+               PARTIAL_DOWNLOAD_SUFFIX,
                RETRY,
                START_DATE)
 from .fs_utils import (get_formatted_proposal_id,
@@ -35,6 +41,143 @@ def ymd_tuple_to_mjd(ymd):
     y, m, d = ymd
     days = julian.day_from_ymd(y, m, d)
     return julian.mjd_from_day(days)
+
+##########################################################################################
+# Retrying requests to MAST
+##########################################################################################
+
+class IncompleteDownloadError(IOError):
+    """A downloaded file is not the size that MAST lists for it."""
+    pass
+
+# Seconds to wait before each successive retry of a failed request; the last is repeated.
+RETRY_WAITS = (10, 30, 60, 120, 240)
+
+# Errors that a later attempt may not repeat: timeouts, refused or dropped connections,
+# server errors, and truncated downloads. astroquery and requests raise their own classes,
+# not the built-in ConnectionError and TimeoutError.
+RETRYABLE_ERRORS = (requests.exceptions.RequestException,
+                    RemoteServiceError,
+                    IncompleteDownloadError,
+                    ConnectionError,
+                    TimeoutError)
+
+# HTTP status codes below 500 that are worth retrying: request timeout, too many requests
+RETRYABLE_HTTP_CLIENT_ERRORS = {408, 429}
+
+def is_retryable(error):
+    """True if a failed request may succeed when retried. An HTTP client error, such as
+    404 Not Found, will not, except for those in RETRYABLE_HTTP_CLIENT_ERRORS.
+
+    Input:
+        error    the exception raised by the request.
+
+    Returns:    True if the request should be retried.
+    """
+    if not isinstance(error, RETRYABLE_ERRORS):
+        return False
+    response = getattr(error, 'response', None)
+    status = getattr(response, 'status_code', None)
+    if isinstance(error, requests.exceptions.HTTPError) and status is not None:
+        return status >= 500 or status in RETRYABLE_HTTP_CLIENT_ERRORS
+    return True
+
+def with_retries(func, description, logger=None, max_retries=RETRY):
+    """Call func(), retrying it after a wait (RETRY_WAITS) when it raises an error that a
+    later attempt may not repeat (see is_retryable).
+
+    Input:
+        func           the function to call, with no arguments.
+        description    what func does, for the log, e.g., "MAST query".
+        logger         pdslogger to use; None for default EasyLogger.
+        max_retries    the number of attempts before giving up.
+
+    Returns:    the value returned by func().
+
+    Raises:     the last error, if every attempt fails or the error is not retryable.
+    """
+    logger = logger or pdslogger.EasyLogger()
+    for attempt in range(1, max_retries + 1):
+        try:
+            return func()
+        except RETRYABLE_ERRORS as error:
+            if attempt >= max_retries or not is_retryable(error):
+                raise
+            wait = RETRY_WAITS[min(attempt, len(RETRY_WAITS)) - 1]
+            logger.info(f'{description} failed ({type(error).__name__}: {error}); '
+                        f'retry #{attempt} of {max_retries - 1} in {wait} s')
+            time.sleep(wait)
+
+##########################################################################################
+# Downloading files from MAST
+##########################################################################################
+
+# The MAST download service; astroquery's Observations.download_file uses the same one
+MAST_DOWNLOAD_URL = mast_conf.server + '/api/v0.1/Download/file'
+
+# (connect, read) timeouts in seconds for each download: give up on a server that does not
+# accept the connection within a minute, or that sends nothing for five minutes.
+DOWNLOAD_TIMEOUT = (60, 300)
+
+# Bytes read at a time while downloading
+DOWNLOAD_CHUNK_SIZE = 1 << 20
+
+def download_mast_file(uri, local_path, expected_size=None, session=None):
+    """Download one file from MAST, with timeouts, so that a stalled transfer raises an
+    error instead of waiting forever. The file is written as local_path +
+    PARTIAL_DOWNLOAD_SUFFIX and renamed to local_path once it is complete.
+
+    Input:
+        uri              the file's MAST data URI, e.g.,
+                         "mast:HST/product/u3es1001t_c0m.fits".
+        local_path       the path to write.
+        expected_size    the file size in bytes that MAST lists, or None if unknown.
+        session          requests.Session to use; None for a new connection.
+
+    Raises:     requests.exceptions.RequestException for a failed request, or
+                IncompleteDownloadError if the file is not expected_size bytes long.
+    """
+    url = MAST_DOWNLOAD_URL + '?uri=' + quote(uri, safe=':/')
+    partial_path = local_path + PARTIAL_DOWNLOAD_SUFFIX
+    getter = session.get if session else requests.get
+    try:
+        with getter(url, stream=True, timeout=DOWNLOAD_TIMEOUT) as response:
+            response.raise_for_status()
+            with open(partial_path, 'wb') as f:
+                for chunk in response.iter_content(chunk_size=DOWNLOAD_CHUNK_SIZE):
+                    f.write(chunk)
+
+        size = os.path.getsize(partial_path)
+        if expected_size is not None and size != expected_size:
+            raise IncompleteDownloadError(f'{os.path.basename(local_path)} is {size} '
+                                          f'bytes; MAST lists {expected_size}')
+        os.replace(partial_path, local_path)
+    finally:
+        if os.path.exists(partial_path):
+            os.remove(partial_path)
+
+def listed_size(row):
+    """The size in bytes that MAST lists for a product row, or None if it lists none.
+
+    Input:
+        row    a MAST product row.
+
+    Returns:    the size, or None.
+    """
+    try:
+        size = row['size']
+    except KeyError:
+        return None
+    if size is None or numpy.ma.is_masked(size):
+        return None
+    try:
+        return int(size)
+    except (TypeError, ValueError):
+        return None
+
+##########################################################################################
+# Querying MAST
+##########################################################################################
 
 # Instruments whose observations are retrieved for a given proposal even when MAST does
 # not flag the target as moving. MAST never sets mtFlag for FGS, and rarely for HSP.
@@ -78,14 +221,15 @@ def query_mast_slice(proposal_id=None,
         start_date     observation start datetime.
         end_date       observation end datetime.
         logger         pdslogger to use; None for default EasyLogger.
-        max_retries    number of retries when there is a connection to MAST.
+        max_retries    number of attempts at the query; see with_retries.
 
     Returns:    a slice of MAST database as a table object.
+
+    Raises:     RuntimeError if every attempt at the query fails.
     """
     logger = logger or pdslogger.EasyLogger()
     start_date = ymd_tuple_to_mjd(start_date)
     end_date = ymd_tuple_to_mjd(end_date)
-    retry = 0
     logger.info('Query MAST: run query_mast_slice')
 
     query_params = {
@@ -107,22 +251,21 @@ def query_mast_slice(proposal_id=None,
     if start_date is not None and end_date is not None:
         query_params['t_obs_release'] = (start_date, end_date)
 
-    cur_retry = 0
-    for retry in range(max_retries):
-        try:
-            if testing and max_retries > 1:
-                raise ConnectionError
-            table = Observations.query_criteria(**query_params)
-            if filter_locally and len(table):
-                table = filter_table(is_retrievable_row, table)
-            return table
-        except (ConnectionError, TimeoutError) as e:
-            cur_retry += 1
-            logger.info(f'retry #{cur_retry}: {e}')
-            time.sleep(1)
+    def query():
+        if testing and max_retries > 1:
+            raise ConnectionError
+        return Observations.query_criteria(**query_params)
 
-    logger.exception(RuntimeError)
-    raise RuntimeError(f'Query MAST timed out. Number of retries: {max_retries}')
+    try:
+        table = with_retries(query, 'MAST query', logger, max_retries)
+    except RETRYABLE_ERRORS as e:
+        logger.exception(e)
+        raise RuntimeError(f'Query MAST failed after {max_retries} attempt(s): '
+                           f'{type(e).__name__}: {e}') from e
+
+    if filter_locally and len(table):
+        table = filter_table(is_retrievable_row, table)
+    return table
 
 def filter_table(row_predicate, table):
     """Return a copy of the filtered table object based on the return of row_predicate.
@@ -237,7 +380,20 @@ def get_suffix(row):
     else:
         return suffix
 
-def get_filtered_products(table, visit=None):
+def get_product_list(table, logger=None):
+    """Return MAST's list of products for an observation table, retrying the request if
+    it fails (see with_retries).
+
+    Input:
+        table     an observation table from MAST query.
+        logger    pdslogger to use; None for default EasyLogger.
+
+    Returns:    the product table.
+    """
+    return with_retries(lambda: Observations.get_product_list(table),
+                        'MAST product list', logger)
+
+def get_filtered_products(table, visit=None, logger=None):
     """Return product rows of an observation table with accepted instrument letter code
     and suffxes. If visit is specified, only return the product rows of the targeted
     visit.
@@ -245,12 +401,13 @@ def get_filtered_products(table, visit=None):
     Input:
         table    an observation table from MAST query.
         visit    two character visit.
+        logger   pdslogger to use; None for default EasyLogger.
 
     Returns:    the product rows of an observation table with accepted instrument letter
                 code and suffxes. If visit is specified, only return the product rows
                 of the targeted visit.
     """
-    result = Observations.get_product_list(table)
+    result = get_product_list(table, logger)
     result = filter_table(is_accepted_instrument_letter_code, result)
     result = filter_table(is_accepted_instrument_suffix, result)
     if visit is not None:
@@ -265,15 +422,16 @@ def get_filtered_products(table, visit=None):
         result = copy
     return result
 
-def get_trl_products(table):
+def get_trl_products(table, logger=None):
     """Return product rows of an observation table with trl suffix.
 
     Input:
         table    an observation table from MAST query.
+        logger   pdslogger to use; None for default EasyLogger.
 
     Returns:    the product rows of an observation table with trl suffix.
     """
-    result = Observations.get_product_list(table)
+    result = get_product_list(table, logger)
     result = filter_table(is_accepted_instrument_letter_code, result)
     result = filter_table(is_trl_suffix, result)
     return result
@@ -288,8 +446,15 @@ def tmp_download_filename(row):
     """
     return f'{DOWNLOAD_TMP_PREFIX}{row["productFilename"]}'
 
-def download_files(table, dir, logger=None, testing=False, filename_fn=None):
+def download_files(table, dir, logger=None, testing=False, filename_fn=None,
+                   max_retries=RETRY):
     """Download files from MAST for a given product table.
+
+    Each file is downloaded with timeouts and retried on its own if it fails (see
+    download_mast_file and with_retries). A file already present at its download path,
+    with the size MAST lists for it, is kept rather than downloaded again; this is how a
+    retry of a visit whose download failed resumes, since its complete files keep their
+    temporary names (see filename_fn).
 
     Input:
         table          product rows from MAST (e.g. get_product_list output).
@@ -297,48 +462,53 @@ def download_files(table, dir, logger=None, testing=False, filename_fn=None):
         logger         pdslogger to use; None for default EasyLogger.
         testing        skip actual downloads when True.
         filename_fn    optional callable(row) -> str; basename for each file.
-                       When provided, downloads use cache=False so stale temp files
-                       are overwritten.
+        max_retries    number of attempts at each file; see with_retries.
+
+    Returns:    the number of files downloaded, not counting those kept.
     """
     logger = logger or pdslogger.EasyLogger()
     # When there is 0 product row from query result, we don't create the directory
     if len(table) == 0:
         logger.warn('Empty result from MAST query')
-        return
+        return 0
     os.makedirs(dir, exist_ok=True)
 
-    if len(table) > 0:
-        logger.info(f'Downloading files to {dir}')
-        if not testing:
-            try:
-                base_dir = os.path.join(dir.rstrip('/'), 'mastDownload')
-                cache = filename_fn is None
-                for row in table:
-                    product_dir = os.path.join(
-                        base_dir, row['obs_collection'], row['obs_id']
-                    )
-                    os.makedirs(product_dir, exist_ok=True)
+    logger.info(f'Downloading files to {dir}')
+    if testing:
+        return 0
 
-                    product_fname = os.path.basename(row['productFilename'])
+    downloaded = 0
+    kept = 0
+    try:
+        base_dir = os.path.join(dir.rstrip('/'), 'mastDownload')
+        with requests.Session() as session:
+            for row in table:
+                product_dir = os.path.join(base_dir, row['obs_collection'], row['obs_id'])
+                os.makedirs(product_dir, exist_ok=True)
 
-                    fname = (filename_fn(row)
-                             if filename_fn
-                             else product_fname)
-                    local_path = os.path.join(product_dir, fname)
+                product_fname = os.path.basename(row['productFilename'])
+                fname = filename_fn(row) if filename_fn else product_fname
+                local_path = os.path.join(product_dir, fname)
+                size = listed_size(row)
 
-                    status, msg, _url = Observations.download_file(
-                        row['dataURI'], local_path=local_path, cache=cache
-                    )
-                    if status != 'COMPLETE':
-                        raise RuntimeError(
-                            f'Failed to download {row["productFilename"]} '
-                            f'to {local_path}: {status} {msg}'
-                        )
+                if (size is not None and os.path.isfile(local_path)
+                        and os.path.getsize(local_path) == size):
+                    logger.info(f'Already downloaded, kept: {local_path}')
+                    kept += 1
+                    continue
 
-                logger.info(f'Downloading files to {dir} has completed!')
-            except Exception:
-                logger.exception(f'Error happened during downloading files to {dir}')
-                raise
+                with_retries(lambda uri=row['dataURI'], path=local_path, size=size:
+                                 download_mast_file(uri, path, size, session),
+                             f'Download of {product_fname}', logger, max_retries)
+                downloaded += 1
+
+        logger.info(f'Downloading files to {dir} has completed! '
+                    f'{downloaded} downloaded, {kept} kept from an earlier attempt')
+    except Exception:
+        logger.exception(f'Error happened during downloading files to {dir}')
+        raise
+
+    return downloaded
 
 def rename_tmp_prefixed_downloads(download_dir, tmp_prefix='tmp_', logger=None):
     """Rename files under download_dir/mastDownload by removing tmp_prefix.
@@ -358,9 +528,31 @@ def rename_tmp_prefixed_downloads(download_dir, tmp_prefix='tmp_', logger=None):
 
     for root, _dirs, files in os.walk(base_dir):
         for fname in files:
-            if not fname.startswith(tmp_prefix):
+            if not fname.startswith(tmp_prefix) or fname.endswith(PARTIAL_DOWNLOAD_SUFFIX):
                 continue
             src = os.path.join(root, fname)
             dst = os.path.join(root, fname[len(tmp_prefix):])
             os.replace(src, dst)
             logger.info(f'Renamed downloaded file {fname} to {fname[len(tmp_prefix):]}')
+
+def remove_partial_downloads(download_dir, logger=None):
+    """Remove the partial files (PARTIAL_DOWNLOAD_SUFFIX) left under
+    download_dir/mastDownload by an interrupted download, e.g., one whose process was
+    killed.
+
+    Input:
+        download_dir    directory passed to download_files.
+        logger          pdslogger to use; None for default EasyLogger.
+
+    Returns:    the number of files removed.
+    """
+    logger = logger or pdslogger.EasyLogger()
+    base_dir = os.path.join(download_dir.rstrip('/'), 'mastDownload')
+    removed = 0
+    for root, _dirs, files in os.walk(base_dir):
+        for fname in files:
+            if fname.endswith(PARTIAL_DOWNLOAD_SUFFIX):
+                os.remove(os.path.join(root, fname))
+                logger.info(f'Removed partial download {fname}')
+                removed += 1
+    return removed

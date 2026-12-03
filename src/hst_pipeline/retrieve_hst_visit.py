@@ -7,7 +7,6 @@
 ##########################################################################################
 
 import pdslogger
-import shutil
 
 from hst_pipeline.hst_helper import DOWNLOAD_TMP_PREFIX
 from hst_pipeline.hst_helper.fs_utils import (discard_pending_visit_lists,
@@ -15,6 +14,7 @@ from hst_pipeline.hst_helper.fs_utils import (discard_pending_visit_lists,
 from hst_pipeline.hst_helper.query_utils import (download_files,
                                                  get_filtered_products,
                                                  query_mast_slice,
+                                                 remove_partial_downloads,
                                                  rename_tmp_prefixed_downloads,
                                                  tmp_download_filename)
 
@@ -41,7 +41,7 @@ def retrieve_hst_visit(proposal_id, visit, logger=None, testing=False):
 
     # Query MAST
     table = query_mast_slice(proposal_id=proposal_id, logger=logger)
-    filtered_products = get_filtered_products(table, visit)
+    filtered_products = get_filtered_products(table, visit, logger)
     files_dir = get_program_dir_path(proposal_id, visit, 'staging', testing)
 
     try:
@@ -51,10 +51,12 @@ def retrieve_hst_visit(proposal_id, visit, logger=None, testing=False):
                        filename_fn=tmp_download_filename)
         rename_tmp_prefixed_downloads(files_dir, DOWNLOAD_TMP_PREFIX, logger)
     except: #pragma: no cover
-        # Downloading failed; remove the visit folder under the staging directory, and
-        # the visit's pending lists, so that the next query finds the visit changed
-        # again. We will only have either all files downloaded or zero file downloaded.
-        shutil.rmtree(files_dir)
+        # Downloading failed; discard the visit's pending lists, so that the next query
+        # finds the visit changed again. The files downloaded completely keep their
+        # temporary names, so they are not mistaken for a finished download, and the
+        # retry keeps them instead of downloading them again; only partial files are
+        # removed.
+        remove_partial_downloads(files_dir, logger)
         discard_pending_visit_lists(proposal_id, visit)
 
         logger.exception(f'MAST files downlaod failure for {proposal_id}')

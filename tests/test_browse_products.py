@@ -242,6 +242,19 @@ def _use_tmp_staging(tmp_path, monkeypatch):
     monkeypatch.setattr(label_module, 'get_program_dir_path', fake_program_dir_path)
 
 
+def test_prepare_browse_products_leaves_unfinished_downloads(tmp_path, monkeypatch):
+    # A failed hst-retrieve-visit leaves its complete downloads under temporary names,
+    # and possibly a partial file; they wait for the retry and are not filed.
+    _use_tmp_staging(tmp_path, monkeypatch)
+    download_dir = tmp_path / 'hst_05167' / 'visit_01' / 'mastDownload' / 'HST' / 'u2xx0101t'
+    for name in ('tmp_u2xx0101t_c0m.fits', 'tmp_u2xx0101t_c1m.fits.part'):
+        _touch(str(download_dir / name))
+
+    assert prepare_module.prepare_browse_products(5167, '01') == 0
+    assert sorted(os.listdir(download_dir)) == ['tmp_u2xx0101t_c0m.fits',
+                                                'tmp_u2xx0101t_c1m.fits.part']
+
+
 def test_prepare_browse_products_files_previews_under_mast_names(tmp_path, monkeypatch):
     _use_tmp_staging(tmp_path, monkeypatch)
 
