@@ -16,6 +16,10 @@ from .fix_authors import fix_authors
 from .fix_abstract import fix_abstract
 
 YEARS_FOR_CYCLE = {  # YEARS_FOR_CYCLE[cycle_number] = (start_year, end_year)
+    # Cycle 0 is the orbital and science verification period after launch in April
+    # 1990, with early observations such as the EROS; MAST calls these programs Cycle 0.
+    # Cycle 1 began in mid-1991, but some Cycle 0 visits ran later in 1991.
+    0: (1990, 1991),
     1: (1991, 1992),  # https://books.google.com/books?id=iy7HKCO9vO0C
     2: (1992, 1993),
     3: (
@@ -258,6 +262,9 @@ class Citation_Information:
             return str(PUBLICATION_YEARS[self.propno])
 
         # Otherwise, use the end year of the cycle
+        if self.cycle not in YEARS_FOR_CYCLE:
+            raise ValueError(f'No years are known for HST Cycle {self.cycle} of program '
+                             f'{self.propno}; add them to YEARS_FOR_CYCLE')
         return str(YEARS_FOR_CYCLE[self.cycle][1])
 
     @property
