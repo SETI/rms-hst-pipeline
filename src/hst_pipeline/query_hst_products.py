@@ -67,6 +67,11 @@ def query_hst_products(proposal_id, logger=None):
 
     # Query MAST for all available visits and files in this program
     table = query_mast_slice(proposal_id=proposal_id, logger=logger)
+    if len(table) == 0:
+        # Nothing to retrieve, e.g., a calibration program; see query_mast_slice
+        logger.info(f'No observations of {proposal_id} to retrieve')
+        return ([], [])
+
     filtered_products = get_filtered_products(table)
     # Log all accepted file names
     logger.info(f'List out all accepted files from MAST for {proposal_id}')

@@ -113,6 +113,137 @@ def test_is_retrievable_row():
     assert not query_utils.is_retrievable_row(masked[0])
 
 
+# (proposal_id, proposal_type, instrument, mtFlag, target_name, target_classification,
+#  retrieved), from MAST, except that the HSP observation is made unflagged
+TYPED_OBSERVATIONS = [
+    ('6621',  'GO',       'WFPC2', True,  'TEMPEL-TUTTLE', 'COMET 55P/TEMPEL-TUTTLE',
+     True),
+    ('1478',  'OV/WFC',   'WFPC',  True,  'ANTISUN', 'CALIBRATION;ANTISUN;',  False),
+    ('3069',  'OV/HSP',   'HSP',   False, 'ASLAG',   'CALIBRATION;ANTISUN',   False),
+    ('4123',  'CAL/FOS',  'FOS',   True,  'WD0501+527',
+     'CALIBRATION;FLAT FIELD;PHOTOMETR', False),
+    ('8800',  'CAL/WF2',  'WFPC2', True,  'SLEW-31', 'OTHER; SLEW WHILE EXPOSING',
+     False),
+    ('11055', 'CAL/ACS',  'ACS',   True,  'SATURN07', 'PLANET; SATURN',       True),
+    ('5591',  'CAL/HRS',  'GHRS',  True,  'IO', 'SOLAR SYSTEM;SATELLITE IO',  True),
+    ('2145',  'SV/OLT',   'FOS',   True,  'TITAN', 'SOLAR SYSTEM;SATELLITE TITAN',
+     True),
+    ('5483',  'ENG/MT',   'FGS',   True,  '3361-ORPHEUS', 'SOLAR SYSTEM;ASTEROID 3361',
+     True),
+    ('10461', 'ENG/ACS',  'ACS',   True,  'MARS05', 'PLANET; MARS',           True),
+    ('99999', 'SM3/ACS',  'ACS',   True,  'DARK', '--',                       False),
+]
+
+
+def make_typed_obs_table():
+    """An observation table of the TYPED_OBSERVATIONS."""
+    columns = list(zip(*TYPED_OBSERVATIONS))
+    return Table({'obs_id': [f'o{n}' for n in range(len(TYPED_OBSERVATIONS))],
+                  'proposal_id': columns[0],
+                  'proposal_type': columns[1],
+                  'instrument_name': columns[2],
+                  'mtFlag': columns[3],
+                  'target_name': columns[4],
+                  'target_classification': columns[5]})
+
+
+def _retrieved_proposals():
+    return [obs[0] for obs in TYPED_OBSERVATIONS if obs[-1]]
+
+
+@pytest.mark.parametrize('proposal_type,is_test', [
+    ('GO', False), ('GO/DD', False), ('GTO/OS', False), ('SNAP', False),
+    ('HASP', False), ('NASA', False), ('AUG', False), ('RPT/GO', False),
+    ('EROS', False),
+    ('OV', True), ('OV/WFC', True), ('ov/hsp', True), ('CAL/FOS', True),
+    ('SV/OLT', True), ('ENG/MT', True), ('SMOV/STIS', True),
+    # MAST names servicing mission orbital verification by the servicing mission
+    ('SM2/STIS', True), ('SM3/ACS', True), ('SM4/WFC3', True), ('SMC/FOS', True),
+    ('SME/OTA', True),
+])
+def test_is_test_proposal_row(proposal_type, is_test):
+    row = Table({'proposal_type': [proposal_type]})[0]
+    assert query_utils.is_test_proposal_row(row) is is_test
+
+
+@pytest.mark.parametrize('classification,expected', [
+    ('PLANET; SATURN', True),
+    ('PLANET JUPITER', True),
+    ('DWARF-PLANET; PLUTO SYSTEM', True),
+    ('SATELLITE; IO', True),
+    ('SOLAR SYSTEM;ASTEROID 3361', True),
+    ('ASTEROID; COLD CLASSICAL KUIPER BELT OBJECT', True),
+    ('COMET 46P/WIRTANEN', True),
+    ('RING SATURN', True),
+    ('FEATURE JUPITER', True),
+    ('TORUS', True),
+    ('OFFSET; PLANET MARS', True),
+    ('CALIBRATION;ANTISUN', False),
+    ('CALIBRATION;FLAT FIELD;PHOTOMETR', False),
+    ('OTHER; SLEW WHILE EXPOSING', False),
+    ('STAR; PLANETARY NEBULA', False),
+    ('GALAXY', False),
+    ('--', False),
+])
+def test_is_solar_system_classification(classification, expected):
+    row = Table({'target_classification': [classification]})[0]
+    assert query_utils.is_solar_system_classification(row) is expected
+
+
+def test_missing_or_masked_values():
+    # A row without proposal_type is never rejected; one without a classification is
+    # rejected only if it belongs to a test program
+    assert not query_utils.is_rejected_test_row(make_obs_table()[0])
+    table = Table({'proposal_type': ['GO', 'CAL/FOS'],
+                   'target_classification': ['PLANET; MARS', 'PLANET; MARS']},
+                  masked=True)
+    table['proposal_type'].mask = [True, False]
+    table['target_classification'].mask = [False, True]
+    assert not query_utils.is_rejected_test_row(table[0])
+    assert query_utils.is_rejected_test_row(table[1])
+
+
+def test_science_programs_are_never_rejected_here():
+    row = Table({'proposal_type': ['GO'],
+                 'target_classification': ['CALIBRATION;ANTISUN']})[0]
+    assert not query_utils.is_rejected_test_row(row)
+
+
+def test_remove_rejected_test_rows_logs_each_proposal():
+    logger = query_utils.pdslogger.EasyLogger()
+    table = make_typed_obs_table()
+    result = query_utils.remove_rejected_test_rows(table, logger)
+    assert list(result['proposal_id']) == _retrieved_proposals()
+    assert len(table) == len(TYPED_OBSERVATIONS)       # the original is untouched
+    assert ('Skip proposal 1478 (OV/WFC) observations of targets other than solar '
+            'system bodies: ANTISUN' in logger.messages)
+    assert len([m for m in logger.messages if m.startswith('Skip proposal')]) == 5
+
+
+@pytest.mark.parametrize('proposal_id', [None, '1478'])
+def test_query_mast_slice_rejects_test_observations(monkeypatch, proposal_id):
+    # Rejected both in broad queries (hst-query-moving-targets) and in the queries of a
+    # single proposal (hst-query-products, hst-retrieve-visit), FGS and HSP included
+    table = make_typed_obs_table()
+    class TypedObs:
+        @staticmethod
+        def query_criteria(**kwargs):
+            return table
+    monkeypatch.setattr(query_utils, 'Observations', TypedObs)
+    result = query_utils.query_mast_slice(proposal_id=proposal_id, max_retries=1)
+    assert list(result['proposal_id']) == _retrieved_proposals()
+
+
+def test_query_mast_slice_rejecting_every_row(monkeypatch):
+    table = make_typed_obs_table()[1:2]
+    class TypedObs:
+        @staticmethod
+        def query_criteria(**kwargs):
+            return table
+    monkeypatch.setattr(query_utils, 'Observations', TypedObs)
+    assert len(query_utils.query_mast_slice(proposal_id='1478', max_retries=1)) == 0
+
+
 def test_query_mast_slice_retry(monkeypatch):
     class FailingObs:
         tries = 0

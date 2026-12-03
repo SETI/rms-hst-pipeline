@@ -164,6 +164,17 @@ Only moving-target observations (MAST's `mtFlag`) are retrieved, except that for
 proposal `query_mast_slice` also keeps every FGS and HSP observation
 (`query_utils.NON_MOVING_INSTRUMENTS`), since MAST never flags those targets as moving.
 Broad queries without a proposal ID still ask MAST for moving targets only.
+Programs that test the telescope (orbital verification, calibration, science
+verification, servicing mission orbital verification, and engineering; MAST
+`proposal_type` `OV`, `CAL`, `SV`, `SMOV`, `ENG`, or `SM<x>`, which is how MAST names the
+servicing mission programs) are a special case. MAST flags some of their targets as
+moving that aren't solar system bodies, such as the anti-Sun pointings of 01478, while
+others observe planets, such as Saturn in 11055. `query_mast_slice` keeps their
+observations only if MAST's `target_classification` names a solar system target
+(`query_utils.is_rejected_test_row`): "PLANET; SATURN" is kept, but "CALIBRATION;ANTISUN"
+or "OTHER; SLEW WHILE EXPOSING" is not. Science programs aren't filtered this way. A
+proposal left with no observations is skipped: `hst-query-products` finds no visits and
+`hst-retrieve-visit` downloads nothing.
 
 `hst-get-program-info` downloads the Phase 2 files (.apt, .pdf, .pro, .prop) from
 STScI, and the citation info comes from the .apt or else the .pro file. Early programs
