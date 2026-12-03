@@ -185,7 +185,10 @@ year, so the citation has one author and the publication year is the end of the 
 (`citations.YEARS_FOR_CYCLE`; Cycle 0, MAST's name for programs before Cycle 1, ends in
 1991). Citations and the bundle title cite a program as "HST Cycle 7 Program 7885", or
 as "HST Program 4886" when its title already names its cycle ("CO on Mars - Cycle 3 -
-High"), so the cycle isn't repeated (`Citation_Information.program_designation`).
+High"), so the cycle isn't repeated (`Citation_Information.program_designation`). A
+title naming more than one cycle ("... Cycle 3 - High, Carryover to Cycle 4", "Cycles 25
+& 26") counts as naming none (`citations.cycles.cycles_in_title`), so the cycle is
+always cited, even if that repeats it.
 `finalize_document.get_document_files` puts the proposal files, or failing those the
 `<nnnnn>.html` page, in the bundle's `document/` collection; the page is copied
 without the MAST site's header and footer, so it begins with `<hr>` and the title. Its

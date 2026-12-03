@@ -1061,12 +1061,24 @@ def test_create_from_file_reads_cycle_0_mast_page(tmp_path):
     ('Opportunity Occultations by Small Bodies - CYC2HIGH', 2, True),
     ('Far UV Observations of the Giant Planets-CYCLE1 Saturn/Uranus', 1, True),
     ('Cycle 4 DD HST Observations of Comet Shoemaker-Levy (1993E)', 4, True),
-    ('Search for Evidence of Active Ice Volcanism on Europa Cycle 3 - High, '
-     'Carryover to Cycle 4', 4, True),
     ('Spectropolarimetry of QSOs, Blazars and AGN: Cycles 4 Observations', 4, True),
     ('High Speed Astrometry - A Search for Planetary Companions to Low-Mass Stars '
      'Cycle One', 1, True),
     ('WFPC2 Cycle 11 UV Earth Flats', 11, True),
+    ('Auroral Imaging of Jupiter with the FOC Cycle 2/February-March 1993', 2, True),
+    ('Jupiter Aurora - Cycle 2 - 1993', 2, True),     # a year is not a second cycle
+    ('Saturn Rings Cycle 5, Cycle 5 Carryover', 5, True),
+    # A title naming several cycles doesn't say which is the program's, so the cycle is
+    # always cited
+    ('Continuing a Snapshot Survey of the Sites of Recent, Nearby Supernovae: '
+     'Cycles 25 & 26', 25, False),
+    ('Continuing a Snapshot Survey of the Sites of Recent, Nearby Supernovae: '
+     'Cycles 25 & 26', 26, False),
+    ('Search for Evidence of Active Ice Volcanism on Europa Cycle 3 - High, '
+     'Carryover to Cycle 4', 4, False),
+    ('Mars Dust Storms - Cycle 11 and 12', 11, False),
+    ('Saturn Ring Survey, Cycles 6-11', 6, False),
+    ('Io Monitoring Cycle 4/5', 5, False),
     # A different cycle is not a repetition
     ('High Resolution Spectroscopy of Venus Clouds-Cyc 3 High', 4, False),
     ('WFPC2 Cycle 11 UV Earth Flats', 1, False),

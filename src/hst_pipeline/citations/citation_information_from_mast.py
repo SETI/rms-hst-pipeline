@@ -141,8 +141,9 @@ def write_observation_summary(summary, filename):
 
 def cycle_of_observations(title, last_observation_mjd):
     """Return the cycle of a program known only from MAST's observation records: the
-    cycle its title names (the last, if it names several, as in "... Cycle 3 - High,
-    Carryover to Cycle 4"), or Cycle 0 if it was observed only before Cycle 1 began.
+    cycle its title names, or Cycle 0 if it was observed only before Cycle 1 began. A
+    title that names more than one cycle, as in "... Cycle 3 - High, Carryover to Cycle
+    4", is ignored (see cycles_in_title()).
 
     Input:
         title                   the program's title.
@@ -154,7 +155,7 @@ def cycle_of_observations(title, last_observation_mjd):
     """
     cycles = cycles_in_title(title)
     if cycles:
-        return cycles[-1]
+        return cycles[0]
     if last_observation_mjd < CYCLE_1_START_MJD:
         return 0
     raise ValueError('cannot tell the cycle from the title or the observation dates')

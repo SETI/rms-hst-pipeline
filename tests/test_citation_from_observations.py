@@ -71,7 +71,8 @@ def test_citation_from_observations(tmp_path, propno, title, cycle, description)
     ('Comet Levy', CYCLE_1_START_MJD - 1, 0),       # observed only before Cycle 1
     ('Jupiter Aurora Cycle 2', CYCLE_1_START_MJD + 500, 2),
     ('Jupiter Aurora Cycle 2', CYCLE_1_START_MJD - 1, 2),   # the title wins
-    ('Europa Cycle 3 - High, Carryover to Cycle 4', CYCLE_1_START_MJD + 900, 4),
+    # A title naming several cycles is ignored
+    ('Europa Cycle 3 - High, Carryover to Cycle 4', CYCLE_1_START_MJD - 1, 0),
 ])
 def test_cycle_of_observations(title, mjd, expected):
     assert cycle_of_observations(title, mjd) == expected
@@ -80,6 +81,9 @@ def test_cycle_of_observations(title, mjd, expected):
 def test_cycle_of_observations_unknown():
     with pytest.raises(ValueError, match='cannot tell the cycle'):
         cycle_of_observations('Comet Levy', CYCLE_1_START_MJD)
+    with pytest.raises(ValueError, match='cannot tell the cycle'):
+        cycle_of_observations('Europa Cycle 3 - High, Carryover to Cycle 4',
+                              CYCLE_1_START_MJD + 900)
 
 
 @pytest.mark.parametrize('field,message', [

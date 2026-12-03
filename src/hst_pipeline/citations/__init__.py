@@ -276,8 +276,9 @@ class Citation_Information:
 
     @property
     def title_names_cycle(self):
-        """True if the title already names this program's cycle, e.g., "Saturn Ring
-        Dynamics - Cycle 2" for a Cycle 2 program.
+        """True if the title already names this program's cycle, and no other, e.g.,
+        "Saturn Ring Dynamics - Cycle 2" for a Cycle 2 program; False for a title that
+        names several cycles, e.g., "... Supernovae: Cycles 25 & 26".
         """
 
         return self.cycle in cycles_in_title(self.title)
@@ -286,6 +287,8 @@ class Citation_Information:
     def program_designation(self):
         """The program as cited after its title: "HST Cycle 7 Program 7885", or just
         "HST Program 4886" if the title already names the cycle, so it isn't repeated.
+        A title naming several cycles is always followed by the cycle, even if that
+        repeats it.
         """
 
         if self.title_names_cycle:
