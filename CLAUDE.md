@@ -160,7 +160,9 @@ saved as `<nnnnn>.html` in the pipeline directory and parsed by
 `citations/citation_information_from_mast.py`. That page names only the PI and gives no
 year, so the citation has one author and the publication year is the end of the cycle
 (`citations.YEARS_FOR_CYCLE`; Cycle 0, MAST's name for programs before Cycle 1, ends in
-1991).
+1991). Citations and the bundle title cite a program as "HST Cycle 7 Program 7885", or
+as "HST Program 4886" when its title already names its cycle ("CO on Mars - Cycle 3 -
+High"), so the cycle isn't repeated (`Citation_Information.program_designation`).
 `finalize_document.get_document_files` puts the proposal files, or failing those the
 `<nnnnn>.html` page, in the bundle's `document/` collection; the page is copied
 without the MAST site's header and footer, so it begins with `<hr>` and the title. Its

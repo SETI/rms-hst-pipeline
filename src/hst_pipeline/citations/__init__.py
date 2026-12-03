@@ -92,6 +92,13 @@ YEARS_FOR_CYCLE = {  # YEARS_FOR_CYCLE[cycle_number] = (start_year, end_year)
 # PUBLICATION_YEARS[proposal_number] = publication_year
 # Can be edited manually to override publication_year errors inferred from the
 # .PRO or .APT files.
+# A cycle named in a proposal title, e.g., "Cycle 4", "Cycles 4", "Cyc 3", "CYCLE1",
+# "CYC2HIGH", or "Cycle One"; group 1 is the number or number word.
+CYCLE_IN_TITLE = re.compile(r'\bcyc(?:les?)?[\s_-]*(\d+|(?:one|two|three|four|five|'
+                            r'six|seven|eight|nine|ten)\b)', re.IGNORECASE)
+CYCLE_WORDS = {'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5, 'six': 6,
+               'seven': 7, 'eight': 8, 'nine': 9, 'ten': 10}
+
 PUBLICATION_YEARS = {
     5466: 1995,
     6840: 1996,
@@ -268,6 +275,29 @@ class Citation_Information:
         return str(YEARS_FOR_CYCLE[self.cycle][1])
 
     @property
+    def title_names_cycle(self):
+        """True if the title already names this program's cycle, e.g., "Saturn Ring
+        Dynamics - Cycle 2" for a Cycle 2 program.
+        """
+
+        for match in CYCLE_IN_TITLE.finditer(self.title):
+            number = match.group(1).lower()
+            cycle = int(number) if number.isdigit() else CYCLE_WORDS[number]
+            if cycle == self.cycle:
+                return True
+        return False
+
+    @property
+    def program_designation(self):
+        """The program as cited after its title: "HST Cycle 7 Program 7885", or just
+        "HST Program 4886" if the title already names the cycle, so it isn't repeated.
+        """
+
+        if self.title_names_cycle:
+            return f'HST Program {self.propno}'
+        return f'HST Cycle {self.cycle} Program {self.propno}'
+
+    @property
     def keywords(self):
         """Keywords for use in XML; currently always an empty list.
         """
@@ -282,10 +312,8 @@ class Citation_Information:
         return (self.author_list
                 + ', "'
                 + self.title
-                + '", HST Cycle '
-                + str(self.cycle)
-                + ' Program '
-                + str(self.propno)
+                + '", '
+                + self.program_designation
                 + ', '
                 + self.publication_year
                 + '.')
