@@ -2,10 +2,15 @@
 # tests/test_run_validation.py
 #
 # Tests for the manifest files that run_validation writes beside the bundle, in
-# <HST_BUNDLES>/hst_<nnnnn>-deliverable/.
+# <HST_BUNDLES>/hst_<nnnnn>-deliverable/, and for the number of validation errors it
+# returns.
 ##########################################################################################
 
 import os
+import subprocess
+
+import pdslogger
+import pytest
 
 from hst_pipeline import run_validation
 from hst_pipeline.hst_helper import fs_utils
@@ -69,3 +74,46 @@ def test_context_json_is_written_where_validation_reads_it(tmp_path, monkeypatch
                             str(tmp_path / 'hst_14609-deliverable'),
                             str(expected)]
     assert not expected.exists()     # removed after validation
+
+
+REPORT_WITH_FAILURE = """\
+Product Level Validation Results
+
+  FAIL: file:/b/hst_14609/data_cos_x1d/visit_01/x.lblx (urn:x::1.0)
+      ERROR  [error.label.schema]   line 134, 42: cvc-complex-type.2.4.a: Invalid content
+      ERROR  [error.label.schema]   line 136, 42: cvc-complex-type.2.4.a: Invalid content
+
+  PASS: file:/b/hst_14609/bundle.lblx (urn:y::1.0)
+"""
+
+REPORT_WITHOUT_ERRORS = """\
+Product Level Validation Results
+
+  PASS: gov.nasa.pds.validate.ValidateLauncher (N/A)
+      WARNING  [warning.product_not_registered]   Non-registered context products.
+
+  PASS: file:/b/hst_14609/bundle.lblx (urn:y::1.0)
+"""
+
+
+@pytest.mark.parametrize('report,validate_fails,expected', [
+    (REPORT_WITH_FAILURE, True, 2),         # the number of errors in the report
+    (REPORT_WITHOUT_ERRORS, False, 0),      # a valid bundle
+    (REPORT_WITHOUT_ERRORS, True, 1),       # validate-pdart failed without an ERROR
+    (None, True, 1),                        # no report at all
+])
+def test_run_validation_returns_errors(tmp_path, monkeypatch, report, validate_fails,
+                                       expected):
+    monkeypatch.setitem(fs_utils.__dict__, 'HST_DIR', {'bundles': str(tmp_path)})
+    program_dir = tmp_path / 'hst_14609-deliverable'
+    program_dir.mkdir()
+    if report is not None:
+        (program_dir / run_validation.REPORT_FNAME).write_text(report)
+
+    def fake_run(args, **kwargs):
+        if validate_fails:
+            raise subprocess.CalledProcessError(1, args)
+
+    monkeypatch.setattr(run_validation, 'create_manifest_files', lambda *args: None)
+    monkeypatch.setattr(run_validation, 'run', fake_run)
+    assert run_validation.run_validation(14609, pdslogger.NullLogger()) == expected

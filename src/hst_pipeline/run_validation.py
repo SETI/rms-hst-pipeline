@@ -40,6 +40,9 @@ def run_validation(proposal_id, logger=None):
     Inputs:
         proposal_id    a proposal id.
         logger         pdslogger to use; None for default EasyLogger.
+
+    Returns:    the number of errors in the validation report, at least 1 if validation
+                failed (validate-pdart exited nonzero); 0 if the bundle is valid.
     """
     logger = logger or pdslogger.EasyLogger()
 
@@ -57,22 +60,26 @@ def run_validation(proposal_id, logger=None):
     bundle_dir = get_deliverable_path(proposal_id)
     program_dir = get_program_dir_path(proposal_id, None, root_dir='bundles')
     logger.info(f'Run validation-pdart for proposal id: {proposal_id} on {bundle_dir}')
+    validation_failed = False
     try:
         run([VALIDATE_PDART, bundle_dir, program_dir, program_dir,
              get_context_products_path(proposal_id)],
             cwd=HST_DIR, check=True)
     except Exception:
+        validation_failed = True
         logger.error(
             f'Check validation-pdart failure report for proposal id: {proposal_id} '
             f'at {program_dir}/{REPORT_FNAME}')
 
-    log_validation_report(f'{program_dir}/{REPORT_FNAME}', logger)
+    (errors, _) = log_validation_report(f'{program_dir}/{REPORT_FNAME}', logger)
 
     # remove tmp context json
     try:
         os.remove(get_context_products_path(proposal_id))
     except FileNotFoundError: #pragma: no cover
         pass
+
+    return max(errors, int(validation_failed))
 
 def log_validation_report(report_path, logger):
     """Log each message of a validation report at its own level, with the product it

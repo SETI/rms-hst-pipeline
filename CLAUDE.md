@@ -267,7 +267,10 @@ message in validate's report, except that `warning.product_not_registered` goes 
 
 `run_validation.py` shells out to `validate-pdart`, which needs the PDS4 `validate` tool on
 `PATH` and reads schemas from the package's own `xml/` directory. That tool exits 0 even
-on failure, hence the `FAIL` grep in the wrapper.
+on failure, hence the `FAIL` grep in the wrapper. `run_validation` returns the number of
+errors in the report (at least 1 if the wrapper failed), and `hst-finalize-bundle` exits
+with status 1 when it isn't 0, leaving the bundle in place and still removing its task
+from the queue.
 
 `hst_helper/__init__.py` has several hardcoded placeholders marked `TODO` —
 `DOI = '10.1/2'`, a `VID_DICT` that always returns 1.0. Treat them as known gaps, not as

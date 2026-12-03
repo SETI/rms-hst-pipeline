@@ -44,6 +44,8 @@ def finalize_hst_bundle(proposal_id, logger=None):
     Inputs:
         proposal_id    a proposal id.
         logger         pdslogger to use; None for default EasyLogger.
+
+    Returns:    the number of validation errors; 0 if the bundle is valid.
     """
     logger = logger or pdslogger.EasyLogger()
 
@@ -71,7 +73,7 @@ def finalize_hst_bundle(proposal_id, logger=None):
     # Create target label if it doesn't exist in PDS page
     create_target_label(proposal_id, data_dict, logger)
     # Create manifest files & run validator
-    run_validation(proposal_id, logger)
+    return run_validation(proposal_id, logger)
 
 def get_general_label_data(proposal_id, logger=None, testing=False):
     """Get general label data used in document/schema/context/bundle labels

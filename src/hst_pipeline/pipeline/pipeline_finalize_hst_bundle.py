@@ -54,7 +54,10 @@ def setup_logger(args, argv=None):
 
 
 def main(argv=None):
-    """Perform the finalize_hst_bundle pipeline task."""
+    """Perform the finalize_hst_bundle pipeline task. Exit with status 1 if the bundle
+    fails validation; it is left in place for review, and the task is still removed from
+    the queue, since finalizing again would not change the outcome.
+    """
     args = parse_args(argv)
     logger = setup_logger(args, argv=argv)
     try:
@@ -62,14 +65,20 @@ def main(argv=None):
         formatted_proposal_id = get_formatted_proposal_id(proposal_id)
 
         try:
-            finalize_hst_bundle(proposal_id, logger)
+            errors = finalize_hst_bundle(proposal_id, logger)
         except Exception as e:
             logger.exception(e)
             raise
 
         remove_a_task(formatted_proposal_id, '', 'finalize_bundle')
+        if errors:
+            logger.info(f'Exiting with status 1: the bundle failed validation with '
+                        f'{errors} error(s)')
     finally:
         close_task_logger(logger)
+
+    if errors:
+        sys.exit(1)
 
 
 if __name__ == '__main__':
