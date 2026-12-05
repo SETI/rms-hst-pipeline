@@ -10,10 +10,12 @@
 #   - Rename each existing file by appending “-<ymdhms>” before its extension and moving
 #     it to a backups/ subdirectory.
 #   - Save the newly downloaded files.
-# - Generate the new program-info.txt with a possibly modified citation.
 # - If there is no .apt or .pro file (as for early programs), fall back to the MAST
 #   proposal search page for the citation info, or, if that page is empty, to MAST's
 #   observation records.
+#
+# The citation itself is read from these files when the bundle is finalized
+# (general_utils.get_citation_info).
 ##########################################################################################
 
 import os
@@ -32,8 +34,7 @@ from hst_pipeline.hst_helper import (DOCUMENT_EXT,
                                      DOCUMENT_EXT_FOR_CITATION_INFO,
                                      MAST_OBSERVATIONS_SUFFIX,
                                      MAST_PROPOSAL_SUFFIX,
-                                     MAST_PROPOSAL_URL,
-                                     PROGRAM_INFO_FILE)
+                                     MAST_PROPOSAL_URL)
 from hst_pipeline.hst_helper.fs_utils import (backup_file,
                                               backup_time,
                                               get_formatted_proposal_id,
@@ -42,7 +43,7 @@ from hst_pipeline.hst_helper.query_utils import (RETRYABLE_ERRORS,
                                                  query_program_observations)
 
 def get_program_info(proposal_id, download_dir=None, logger=None):
-    """Download proposal files and generate PROGRAM_INFO_FILE for the given proposal ID.
+    """Download the proposal files for the given proposal ID.
 
     Input:
         proposal_id    a proposal id.
@@ -96,13 +97,6 @@ def is_proposal_file_retrieved(proposal_id, url, filepath, logger=None, now=None
             f.write(new_contents)
         return True
 
-    # For the case when all propsal files are downloaded but program info file
-    # doesn't exist.
-    program_dir, _, _ = filepath.rpartition('/')
-    program_info_filepath = f'{program_dir}/{PROGRAM_INFO_FILE}'
-    if not os.path.exists(program_info_filepath):
-        create_program_info_file(filepath)
-
     return False
 
 def is_proposal_file_different(new_contents, filepath):
@@ -121,17 +115,6 @@ def is_proposal_file_different(new_contents, filepath):
         return file_contents != new_contents
     else:
         return True
-
-def create_program_info_file(filepath):
-    """Create and store citation info in PROGRAM_INFO_FILE.
-
-    Input:
-        filepath    the file path of a proposal file used to get the citation info.
-    """
-    citation_info = Citation_Information.create_from_file(filepath)
-    program_dir, _, _ = filepath.rpartition('/')
-    program_info_filepath = f'{program_dir}/{PROGRAM_INFO_FILE}'
-    citation_info.write(program_info_filepath)
 
 def download_proposal_files(proposal_id, download_dir, logger=None):
     """Download proposal files for the given proposal ID into a directory and return a
@@ -154,7 +137,6 @@ def download_proposal_files(proposal_id, download_dir, logger=None):
     res = set()
     now = backup_time()     # one time for every file this download replaces
     logger.open('Download proposal files')
-    is_program_info_file_created = False
     for (url, basename) in table:
         filepath = os.path.join(download_dir, basename)
         # Download the new proposal files if necessary
@@ -162,20 +144,12 @@ def download_proposal_files(proposal_id, download_dir, logger=None):
                                       now=now):
             logger.info(f'Retrieve {basename} from {url}')
             res.add(basename)
-            # Create or update program info file
-            _, _, ext = basename.rpartition('.')
-            if (not is_program_info_file_created and
-                ext in DOCUMENT_EXT_FOR_CITATION_INFO):
-                logger.info(f'Create program info file from {basename}')
-                create_program_info_file(filepath)
-                is_program_info_file_created = True
 
     # Early programs have no .apt or .pro file; use the MAST proposal search page instead
-    has_citation_file = (is_program_info_file_created or
-                         any(os.path.exists(os.path.join(download_dir, basename))
-                             for (_, basename) in table
-                             if basename.rpartition('.')[2]
-                             in DOCUMENT_EXT_FOR_CITATION_INFO))
+    has_citation_file = any(os.path.exists(os.path.join(download_dir, basename))
+                            for (_, basename) in table
+                            if basename.rpartition('.')[2]
+                            in DOCUMENT_EXT_FOR_CITATION_INFO)
     if not has_citation_file:
         basename = download_mast_proposal_page(proposal_id, download_dir, logger,
                                                now=now)
@@ -185,8 +159,8 @@ def download_proposal_files(proposal_id, download_dir, logger=None):
     return res
 
 def download_mast_proposal_page(proposal_id, download_dir, logger=None, now=None):
-    """Download the MAST proposal search page of a program and create PROGRAM_INFO_FILE
-    from it; the fallback for programs with no .apt or .pro file.
+    """Download the MAST proposal search page of a program, the fallback for programs
+    with no .apt or .pro file, and keep it only if its citation info can be read.
 
     Input:
         proposal_id     a proposal id.
@@ -210,8 +184,8 @@ def download_mast_proposal_page(proposal_id, download_dir, logger=None, now=None
                                                now=now)
         if not retrieved:
             return None
-        logger.info(f'Create program info file from {basename}')
-        create_program_info_file(filepath)
+        # Raises ValueError if the page has no citation info
+        Citation_Information.create_from_file(filepath)
     except ValueError as e:
         # The page has no proposal information, e.g., MAST has no such proposal
         logger.info(f'No citation info for {proposal_id} in {url}: {e}')
@@ -222,9 +196,9 @@ def download_mast_proposal_page(proposal_id, download_dir, logger=None, now=None
     return basename
 
 def save_mast_observations(proposal_id, download_dir, logger=None):
-    """Save a summary of MAST's observation records of a program and create
-    PROGRAM_INFO_FILE from it; the fallback for programs whose MAST proposal search page
-    is empty. The summary stays in the pipeline directory and is not delivered.
+    """Save a summary of MAST's observation records of a program and check that a
+    citation can be read from it; the fallback for programs whose MAST proposal search
+    page is empty. The summary stays in the pipeline directory and is not delivered.
 
     Input:
         proposal_id     a proposal id.
@@ -243,7 +217,8 @@ def save_mast_observations(proposal_id, download_dir, logger=None):
     try:
         table = query_program_observations(proposal_id, logger)
         write_observation_summary(summarize_observations(table), filepath)
-        create_program_info_file(filepath)
+        # Raises ValueError if the summary has no citation info
+        Citation_Information.create_from_file(filepath)
     except (ValueError,) + RETRYABLE_ERRORS as e:
         logger.error(f'No citation info for {proposal_id} in MAST observation records: '
                      f'{e}')

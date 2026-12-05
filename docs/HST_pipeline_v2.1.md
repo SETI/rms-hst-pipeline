@@ -45,7 +45,7 @@ July 9, 2024
 - Summary:
   - `HST_BUNDLES`: store final deliverable bundles.
   - `HST_STAGING`: store data files downloaded from MAST.
-  - `HST_PIPELINE`: store data info for each proposal id, including pipeline logs, program info file, list of product names and trl checksum file.
+  - `HST_PIPELINE`: store data info for each proposal id, including pipeline logs, proposal files, list of product names and trl checksum file.
 
 #
 # What is a Task?
@@ -166,14 +166,14 @@ July 9, 2024
 - Priority: 5 (Highest)
 - State:
   - Directory `<HST_PIPELINE>/hst_<nnnnn>/` contains the proposal files `<nnnnn>.apt`, `.pro`, and/or `.prop` files, plus the `.pdf` version. Absent on first run.
-  - File `<HST_PIPELINE>/hst_<nnnnn>/program-info.txt` contains citation info and maybe other info about the program overall. Absent on first run. It stays in the pipeline directory and is not delivered in the bundle.
 - Actions:
   - Retrieve the proposal files via a web query.
   - If these files are the same as the existing ones, stop.
   - Otherwise,
     - Rename each existing file by appending “`-<ymdhms>`” before its extension and moving it to a `backups/` subdirectory. All the files replaced by one download share one time; **finalize-hst-bundle** sets the document's minor version to the number of these times.
     - Then save the newly downloaded files.
-    - Regenerate `program-info.txt` with a possibly modified citation.
+  - If there is no `.apt` or `.pro` file, as for early programs, save the MAST proposal search page as `<nnnnn>.html` instead.
+  - **finalize-hst-bundle** reads the citation info from these files.
 
 #
 # Task: **update-hst-visit**

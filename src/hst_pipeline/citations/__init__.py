@@ -160,55 +160,6 @@ class Citation_Information:
         # Year set externally via a call to set_publication_year
         self.pub_year = 0
 
-    def write(self, filename):
-        """Write the citation info into a text file."""
-
-        with open(filename, 'w', encoding='UTF-8') as f:
-            f.write(self.filename)
-            f.write('\n')
-            f.write(str(self.propno))
-            f.write('\n')
-            f.write(self.category)
-            f.write('\n')
-            f.write(', '.join(self.authors))
-            f.write('\n')
-            f.write(self.title)
-            f.write('\n')
-            if isinstance(self.abstract, list):
-                for line in self.abstract:
-                    f.write(str(line))
-                    f.write('\n')
-            else:
-                f.write(self.abstract)
-                f.write('\n')
-            f.write(str(self.submission_year))
-            f.write('\n')
-            f.write(str(self.timing_year))
-            f.write('\n')
-            f.write(str(self.pub_year))
-            f.write('\n')
-
-    @staticmethod
-    def read(filename):
-        """Read the citation info from a text file."""
-
-        with open(filename, encoding='UTF-8') as f:
-            fname = f.readline().rstrip()
-            propno = int(f.readline())
-            category = f.readline().rstrip()
-            authors = f.readline().rstrip().split(', ')
-            title = f.readline().rstrip()
-            abstract = f.readline().rstrip()
-            submission_year = int(f.readline())
-            timing_year = int(f.readline())
-            pub_year = int(f.readline())
-
-        # `cycle` is not defined here, because write() does not save it; kept as is.
-        citation = Citation_Information(fname, propno, category, cycle, authors, title,  # noqa: F821
-                                        submission_year, timing_year, abstract)
-        citation.set_publication_year(pub_year)
-        return citation
-
     @staticmethod
     # pipeline_version is accepted but not used.
     def create_from_file(filename, pipeline_version=None):  # noqa: V107

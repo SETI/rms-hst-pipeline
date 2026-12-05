@@ -15,7 +15,6 @@
 # - Otherwise:
 #   - Rename and back up the existing ones to backups/ subdirectory.
 #   - Save the newly downloaded files.
-# - Regenerate the new program-info.txt.
 ##########################################################################################
 
 import argparse

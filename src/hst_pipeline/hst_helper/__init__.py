@@ -134,7 +134,6 @@ HANDBOOK_LID = 'urn:nasa:pds:hst_handbooks:document:{inst}-{kind}-handbook'
 HANDBOOK_KINDS = ('data', 'instrument')
 
 # File names
-PROGRAM_INFO_FILE = 'program-info.txt'
 PRODUCTS_FILE = 'products.txt'
 TRL_CHECKSUMS_FILE = 'trl_checksums.txt'
 

@@ -206,8 +206,9 @@ citation_information_from_observations`). A scheduling priority ending the title
 HIGH") is dropped. The cycle is the one the title names, or Cycle 0 if every observation
 ended before Cycle 1 began (1 July 1991); otherwise there's no citation. Such a program
 has no document of its own, so its document collection holds only the handbooks, and its
-investigation's description says no abstract is available. `program-info.txt` (the
-cleaned-up citation) stays in the pipeline directory and is not delivered.
+investigation's description says no abstract is available. The citation is read from
+these files whenever it's needed (`general_utils.get_citation_info`); it isn't saved
+anywhere else.
 
 `HST_HANDBOOKS` names the HST handbooks bundle (e.g., `/Volumes/Data-SSD/HST_HANDBOOKS`;
 veraPDF in `validate` can't open paths with spaces).
