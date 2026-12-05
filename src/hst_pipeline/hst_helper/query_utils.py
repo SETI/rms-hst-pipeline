@@ -225,6 +225,13 @@ SOLAR_SYSTEM_CLASSIFICATION = re.compile(r'\b(SOLAR SYSTEM|PLANET|DWARF-PLANET|S
                                          r'ASTEROID|COMET|KBO|KUIPER|TNO|RING|FEATURE|'
                                          r'TORUS)\b')
 
+# Words of MAST's target_classification that describe an extragalactic target. MAST flags
+# a few such targets as moving, e.g., the quasar 3C 47 ("GALAXY;") in 03858, an FOS program
+# on quasars. No observation of any program the pipeline has retrieved, FGS and HSP
+# included, is so classified except that one.
+EXTRAGALACTIC_CLASSIFICATION = re.compile(r'\b(GALAXY|GALAXIES|QSO|QUASAR|AGN|SEYFERT|'
+                                          r'BL LAC|BLAZAR|EXTRAGALACTIC)\b')
+
 def _row_string(row, column):
     """The value of a column in an observation row, in upper case, or an empty string if
     it is missing or masked."""
@@ -284,6 +291,43 @@ def is_rejected_test_row(row):
     """
     return is_test_proposal_row(row) and not is_solar_system_classification(row)
 
+def is_extragalactic_row(row):
+    """Check if MAST's target_classification of an observation row describes an
+    extragalactic target, which is never retrieved, whatever kind of program observed it.
+
+    Input:
+        row    an observation table row.
+
+    Returns:    True if the classification names an extragalactic target; False if it
+                does not or is missing.
+    """
+    return bool(EXTRAGALACTIC_CLASSIFICATION.search(
+                    _row_string(row, 'target_classification')))
+
+def remove_extragalactic_rows(table, logger=None):
+    """Return a copy of an observation table without the observations of extragalactic
+    targets (see is_extragalactic_row), logging each proposal from which any were removed.
+
+    Input:
+        table     an observation table from MAST query.
+        logger    pdslogger to use; None for default EasyLogger.
+
+    Returns:    the table without the extragalactic observations.
+    """
+    logger = logger or pdslogger.EasyLogger()
+    rejected = defaultdict(set)
+    for row in table:
+        if is_extragalactic_row(row):
+            rejected[str(row['proposal_id'])].add(f'{row["target_name"]} '
+                                                  f'({row["target_classification"]})')
+    if not rejected:
+        return table
+
+    for (proposal_id, targets) in sorted(rejected.items()):
+        logger.info(f'Skip proposal {proposal_id} observations of extragalactic targets: '
+                    + ', '.join(sorted(targets)))
+    return filter_table(lambda row: not is_extragalactic_row(row), table)
+
 def remove_rejected_test_rows(table, logger=None):
     """Return a copy of an observation table without the observations rejected by
     is_rejected_test_row, logging each proposal from which any were removed.
@@ -322,7 +366,8 @@ def query_mast_slice(proposal_id=None,
     given, the observations of NON_MOVING_INSTRUMENTS (FGS, HSP) are returned as well,
     whatever their target. Observations of programs that test the telescope (orbital
     verification, calibration, etc.) are returned only if their target is a solar system
-    body; see is_rejected_test_row.
+    body; see is_rejected_test_row. Observations of extragalactic targets are never
+    returned; see is_extragalactic_row.
 
     Input:
         proposal_id    a proposal id.
@@ -376,6 +421,8 @@ def query_mast_slice(proposal_id=None,
         table = filter_table(is_retrievable_row, table)
     if len(table):
         table = remove_rejected_test_rows(table, logger)
+    if len(table):
+        table = remove_extragalactic_rows(table, logger)
     return table
 
 def query_program_observations(proposal_id, logger=None, max_retries=RETRY):

@@ -63,6 +63,9 @@ def label_hst_visit(proposal_id, visit, *, match_pattern='', old_directories=[],
         reset_dates        True to reset each FITS file's modification date.
 
     Returns:    a tuple (number of data directories labeled, number of browse labels).
+
+    Raises:     UnidentifiedTargetError if any observation's target cannot be identified;
+                then none of the visit's labels is written.
     """
     logger = logger or pdslogger.EasyLogger()
     logger.info(f'Label hst products with proposal id: {proposal_id} & visit: {visit}')

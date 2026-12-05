@@ -172,9 +172,14 @@ moving that aren't solar system bodies, such as the anti-Sun pointings of 01478,
 others observe planets, such as Saturn in 11055. `query_mast_slice` keeps their
 observations only if MAST's `target_classification` names a solar system target
 (`query_utils.is_rejected_test_row`): "PLANET; SATURN" is kept, but "CALIBRATION;ANTISUN"
-or "OTHER; SLEW WHILE EXPOSING" is not. Science programs aren't filtered this way. A
-proposal left with no observations is skipped: `hst-query-products` finds no visits and
-`hst-retrieve-visit` downloads nothing.
+or "OTHER; SLEW WHILE EXPOSING" is not. Science programs aren't filtered this way,
+because many genuine ones have targets MAST classifies as "STAR" or "CALIBRATION" (the
+occulted stars and astrometric reference stars of FGS and HSP programs) or as "OFFSET;
+URANUS". Only observations whose `target_classification` names an extragalactic object
+("GALAXY", "QSO", ...; `query_utils.is_extragalactic_row`) are dropped from every program:
+MAST flags the quasar 3C 47 in the FOS program 03858 as moving. A proposal left with no
+observations is skipped: `hst-query-products` finds no visits and `hst-retrieve-visit`
+downloads nothing.
 
 `hst-get-program-info` downloads the Phase 2 files (.apt, .pdf, .pro, .prop) from
 STScI, and the citation info comes from the .apt or else the .pro file. Early programs
@@ -255,6 +260,14 @@ Target identification lives in the separate `rms-hst-targets` package (imported 
 `targets`). `target_support.py` is a thin adapter that keeps the old
 `hst_target_identifications()` contract over it, so the label-building code above it is
 unchanged. That adapter is the only place allowed to touch `targets` internals.
+A target that can't be identified stops labeling: `hst-label-products` logs every
+failure in the visit, writes none of its labels, and exits with an error
+(`product_labels.UnidentifiedTargetError`), so the visit stays uncommitted and the program
+is never finalized with a target it can't name. The fix is an entry in `rms-hst-targets`'
+`_HST_PROGRAM_OVERRIDES` (e.g., the occulted star and occulting body of an HSP
+occultation), or excluding the program at the query if it isn't planetary. An
+identification copied from a previous label is used only if none of its targets is a
+placeholder (`UNK` or an empty LID).
 
 Every task's entry point opens its logger with `hst_helper.log_support.setup_task_logger`
 and closes it with `close_task_logger`. Besides the timestamped log, the logger appends

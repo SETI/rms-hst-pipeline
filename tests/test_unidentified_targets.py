@@ -1,0 +1,126 @@
+##########################################################################################
+# tests/test_unidentified_targets.py
+#
+# Tests that an observation whose target cannot be identified stops labeling: no label is
+# written for its visit, rather than a label naming the target "UNK", which validate
+# rejects; and that such a placeholder in a previous label is identified again, not
+# copied.
+##########################################################################################
+
+import shutil
+
+import pdslogger
+import pytest
+
+import hst_pipeline.product_labels as product_labels
+from hst_pipeline.product_labels import (label_hst_fits_directories,
+                                         previous_target_identifications,
+                                         UnidentifiedTargetError)
+from hst_pipeline.pipeline import pipeline_label_hst_products
+
+from .utils import golden_filepath, TEST_COPIES_DIR
+
+VISIT = 'hst_07885/visit_01/mastDownload/HST/n4wl01xdq'
+
+JUPITER: tuple[str, list[str], str, list[str], str] = (
+    'Jupiter', ['NAIF ID 599'], 'Planet', [], 'urn:nasa:pds:context:target:planet.jupiter')
+
+
+def _visit_copy(tmp_path):
+    """Copy the golden visit's FITS files to tmp_path; return the directory."""
+    target = tmp_path / 'visit'
+    shutil.copytree(golden_filepath(f'{TEST_COPIES_DIR}/{VISIT}'), target,
+                    ignore=shutil.ignore_patterns('*.lblx'))
+    return target
+
+
+def _label_with_targets(target_ids, previous=''):
+    """A minimal label holding the given Target_Identifications."""
+    parts = []
+    for (name, alts, body_type, _, lid) in target_ids:
+        alt_xml = ''.join(f'<alternate_designation>{a}</alternate_designation>'
+                          for a in alts)
+        parts.append(f'<Target_Identification><name>{name}</name>{alt_xml}'
+                     f'<type>{body_type}</type><Internal_Reference>'
+                     f'<lid_reference>{lid}</lid_reference>'
+                     f'<reference_type>data_to_target</reference_type>'
+                     f'</Internal_Reference></Target_Identification>')
+    return f'<Product_Observational>{previous}{"".join(parts)}</Product_Observational>'
+
+
+def _fail_identification(spt_header0, filepath, logger=None):
+    raise ValueError(f'Target could not be identified for {filepath}; TARGNAME=U102')
+
+
+def test_unidentified_target_writes_no_label(tmp_path, monkeypatch):
+    visit = _visit_copy(tmp_path)
+    monkeypatch.setattr(product_labels, 'hst_target_identifications',
+                        _fail_identification)
+
+    with pytest.raises(UnidentifiedTargetError) as excinfo:
+        label_hst_fits_directories([str(visit)], retrieval_date='2026-01-02')
+
+    assert [path.endswith('n4wl01xdq_spt.fits') for (path, _) in excinfo.value.failures] \
+        == [True]
+    assert 'TARGNAME=U102' in excinfo.value.failures[0][1]
+    assert str(excinfo.value) == ('Target not identified for 1 observation; no labels '
+                                  'written: n4wl01xdq_spt.fits')
+    assert list(visit.glob('*.lblx')) == []
+
+
+def test_unidentified_target_fails_the_task(tmp_path, monkeypatch):
+    # hst-label-products exits with an error and does not commit the visit's lists. (The
+    # task logger is replaced, so that nothing is written to the pipeline's own logs.)
+    monkeypatch.setattr(pipeline_label_hst_products, 'setup_logger',
+                        lambda args, argv=None: pdslogger.NullLogger())
+    monkeypatch.setattr(pipeline_label_hst_products, 'close_task_logger',
+                        lambda logger: None)
+    monkeypatch.setattr(pipeline_label_hst_products, 'label_hst_visit',
+                        lambda *args, **kwargs: (_ for _ in ()).throw(
+                            UnidentifiedTargetError([('x_spt.fits', 'no target')])))
+    committed = []
+    monkeypatch.setattr(pipeline_label_hst_products, 'commit_visit_lists',
+                        lambda *args: committed.append(args) or [])
+    removed = []
+    monkeypatch.setattr(pipeline_label_hst_products, 'remove_a_task',
+                        lambda *args: removed.append(args))
+
+    with pytest.raises(UnidentifiedTargetError):
+        pipeline_label_hst_products.main(['--proposal-id', '7885', '--vi', '01',
+                                          '--old', str(tmp_path / 'none'), '-q'])
+    assert committed == []
+    assert removed == []
+
+
+def test_identified_targets_are_written(tmp_path, monkeypatch):
+    visit = _visit_copy(tmp_path)
+    monkeypatch.setattr(product_labels, 'hst_target_identifications',
+                        lambda spt_header0, filepath, logger=None: [JUPITER])
+
+    label_hst_fits_directories([str(visit)], retrieval_date='2026-01-02')
+
+    raw_label = (visit / 'n4wl01xdq_raw.lblx').read_text()
+    assert '<name>Jupiter</name>' in raw_label
+    assert 'UNK' not in raw_label.partition('<Target_Identification>')[2] \
+                                 .partition('</Target_Identification>')[0]
+
+
+@pytest.mark.parametrize('xml_content', ['', None])
+def test_previous_target_identifications_none(xml_content):
+    assert previous_target_identifications(xml_content) == []
+
+
+def test_previous_target_identifications_kept():
+    xml_content = _label_with_targets([JUPITER])
+    assert previous_target_identifications(xml_content) == [JUPITER]
+
+
+@pytest.mark.parametrize('placeholder', [
+    ('UNK', [], 'UNK', [], 'UNK'),
+    ('UNK', [], 'UNK', [], 'urn:nasa:pds:context:target:UNK'),
+    ('U102', [], 'Star', [], 'urn:nasa:pds:context:target:'),
+])
+def test_previous_target_identifications_placeholder(placeholder):
+    # A previous label with any unidentified target is identified again, all of it
+    xml_content = _label_with_targets([JUPITER, placeholder])
+    assert previous_target_identifications(xml_content) == []

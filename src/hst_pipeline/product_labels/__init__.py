@@ -68,6 +68,9 @@ def label_hst_fits_directories(directories, root='', *,
         logger              pdslogger to use; None for default EasyLogger.
         reset_dates         True to reset the modification date of each file to the date
                             found in the FITS header.
+
+    Raises:     UnidentifiedTargetError if any observation's target cannot be identified;
+                then no label is written.
     """
 
     filepaths = get_filepaths(directories, root, match_pattern)
@@ -105,6 +108,9 @@ def label_hst_fits_filepaths(filepaths, root='', *,
         logger              pdslogger to use; None for default EasyLogger.
         reset_dates         True to reset the modification date of each file to the date
                             found in the FITS header.
+
+    Raises:     UnidentifiedTargetError if any observation's target cannot be identified;
+                then no label is written.
     """
 
     if logger is None:
@@ -731,6 +737,7 @@ def label_hst_fits_filepaths(filepaths, root='', *,
     ######################################################################################
 
     # Identify all reference files and generate the needed info
+    target_failures = []        # (spt file path, error message) for unidentified targets
     for ipppssoot, ipppssoot_dict in info_by_ipppssoot.items():
         reference_dict = ipppssoot_dict['reference_dict']
 
@@ -808,33 +815,32 @@ def label_hst_fits_filepaths(filepaths, root='', *,
 
         ipppssoot_dict['wavelength_ranges'] = ranges
 
-        # Target identifications
+        # Target identifications; use the old identification if available
         spt_fullpath = ipppssoot_dict['spt_fullpath']
-        xml_content = reference_dict['previous_xml']
-        if xml_content:                 # use the old identification if available
-            target_ids = [(info['name'], info['alternate_designations'], info['type'],
-                           [line.strip() for line in info['description'].splitlines()
-                            if line.strip()],
-                           'urn:nasa:pds:context:target:' + info['lid'])
-                          for info in get_target_identifications(xml_content)]
-        else:
+        target_ids = previous_target_identifications(reference_dict['previous_xml'])
+        if not target_ids:
             try:
                 target_ids = hst_target_identifications(spt_hdulist[0].header,
                                                         spt_fullpath, logger)
                 logger.info('Target ' + str([rec[0] for rec in target_ids]),
                             ipppssoot_dict['spt_fullpath'])
             except (ValueError, KeyError) as e:
-                target_ids = [('UNK', [], 'UNK', [], 'UNK')]
-                logger.error(str(e).strip('"'), ipppssoot_dict['spt_fullpath'])
+                message = str(e).strip('"')
+                logger.error(message, spt_fullpath)
+                target_failures.append((spt_fullpath, message))
             except Exception as e:
-                target_ids = [('UNK', [], 'UNK', [], 'UNK')]
                 logger.exception(e)
+                target_failures.append((spt_fullpath, f'{type(e).__name__}: {e}'))
 
         ipppssoot_dict['target_identifications'] = target_ids
 
         if ref_hdulist:
             ref_hdulist.close()
         spt_hdulist.close()
+
+    # A label must name its target, so write no label at all if any target is unknown
+    if target_failures:
+        raise UnidentifiedTargetError(target_failures)
 
     ######################################################################################
     # For each basename, fill in some basics from the IPPPSSOOT dictionary
@@ -1131,6 +1137,51 @@ def label_hst_fits_filepaths(filepaths, root='', *,
             TEMPLATE.write(basename_dict, label_path)
 
 ##########################################################################################
+
+class UnidentifiedTargetError(ValueError):
+    """Raised by label_hst_fits_filepaths when the target of one or more observations
+    cannot be identified. No label is written, because PDS4 requires every observational
+    product to identify its target and the context product it refers to. The fix is an
+    entry for the target in rms-hst-targets' _HST_PROGRAM_OVERRIDES, or, for a program
+    that is not planetary at all, its exclusion when MAST is queried.
+
+    Input:
+        failures    a list of tuples (path of the SPT file, error message).
+    """
+
+    def __init__(self, failures):
+        self.failures = failures
+        files = ', '.join(os.path.basename(path) for (path, _) in failures)
+        super().__init__(f'Target not identified for {len(failures)} observation'
+                         f'{"" if len(failures) == 1 else "s"}; no labels written: '
+                         + files)
+
+
+def previous_target_identifications(xml_content):
+    """The Target_Identifications of a previous label, as target identification tuples,
+    or an empty list if there is no previous label or any of its targets is unidentified,
+    i.e., it has the name "UNK" or no LID. Labels written before an unidentified target
+    stopped labeling have such placeholders; they must be identified again, not copied.
+
+    Input:
+        xml_content    the content of the previous label; '' or None if there is none.
+
+    Returns:    a list of tuples (name, alt_designations, type, description, lid).
+    """
+    if not xml_content:
+        return []
+
+    target_ids = [(info['name'], info['alternate_designations'], info['type'],
+                   [line.strip() for line in info['description'].splitlines()
+                    if line.strip()],
+                   'urn:nasa:pds:context:target:' + info['lid'])
+                  for info in get_target_identifications(xml_content)]
+    for (name, _, _, _, lid) in target_ids:
+        if name == 'UNK' or lid.rpartition(':')[2] in ('', 'UNK'):
+            return []
+
+    return target_ids
+
 
 # The channels whose combined images (e.g., drz) don't identify their chips
 CCDCHIP_CHANNELS = {('ACS', 'WFC'), ('WFC3', 'UVIS')}

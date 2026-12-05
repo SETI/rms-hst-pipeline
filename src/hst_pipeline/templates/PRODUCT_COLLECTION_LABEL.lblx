@@ -92,7 +92,7 @@ $IF("miscellaneous" not in collection_name and "browse" not in collection_name)
         </Observing_System>
     $FOR(target=target_identifications)
         <Target_Identification>
-            <name>$target['name']$</name>$NOESCAPE("" if target['name'] != "UNK" else "  <!--Unknown target-->")$
+            <name>$target['name']$</name>
         $FOR(alt=target['alternate_designations'])
             <alternate_designation>$alt$</alternate_designation>
         $END_FOR

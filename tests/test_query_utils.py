@@ -244,6 +244,62 @@ def test_query_mast_slice_rejecting_every_row(monkeypatch):
     assert len(query_utils.query_mast_slice(proposal_id='1478', max_retries=1)) == 0
 
 
+@pytest.mark.parametrize('classification,expected', [
+    ('GALAXY;', True),                 # 3C 47 in 03858, flagged as moving
+    ('GALAXY; SEYFERT', True),
+    ('QSO', True),
+    ('EXTRAGALACTIC; CLUSTER OF GALAXIES', True),
+    ('STAR;K III-I;', False),          # occulted stars of HSP programs, e.g., 01083
+    ('CALIBRATION;ASTROMETRIC', False),
+    ('OFFSET; URANUS', False),
+    ('PLANET; SATURN', False),
+    ('--', False),
+])
+def test_is_extragalactic_row(classification, expected):
+    row = Table({'target_classification': [classification]})[0]
+    assert query_utils.is_extragalactic_row(row) is expected
+
+
+def _extragalactic_table():
+    return Table({'obs_id': ['y12b02010', 'v0zf04010', 'w1'],
+                  'proposal_id': ['3858', '1083', '6621'],
+                  'proposal_type': ['GO/DD', 'GTO/HSP', 'GO'],
+                  'instrument_name': ['FOS/BL', 'HSP/UNK/VIS', 'WFPC2'],
+                  'mtFlag': [True, False, True],
+                  'target_name': ['3C47-0', 'U102', 'TEMPEL-TUTTLE'],
+                  'target_classification': ['GALAXY;', 'STAR;K III-I;',
+                                            'COMET 55P/TEMPEL-TUTTLE']})
+
+
+def test_remove_extragalactic_rows_logs_each_proposal():
+    logger = query_utils.pdslogger.EasyLogger()
+    table = _extragalactic_table()
+    result = query_utils.remove_extragalactic_rows(table, logger)
+    assert list(result['proposal_id']) == ['1083', '6621']
+    assert len(table) == 3                              # the original is untouched
+    assert logger.messages == ['Skip proposal 3858 observations of extragalactic '
+                               'targets: 3C47-0 (GALAXY;)']
+
+
+def test_remove_extragalactic_rows_keeps_a_table_without_them():
+    table = _extragalactic_table()[1:]
+    assert query_utils.remove_extragalactic_rows(table) is table
+
+
+@pytest.mark.parametrize('proposal_id', [None, '3858'])
+def test_query_mast_slice_rejects_extragalactic_observations(monkeypatch, proposal_id):
+    # Whatever the kind of program: 03858 is a GO program, not a test program
+    table = _extragalactic_table()
+    class Obs:
+        @staticmethod
+        def query_criteria(**kwargs):
+            return table
+    monkeypatch.setattr(query_utils, 'Observations', Obs)
+    result = query_utils.query_mast_slice(proposal_id=proposal_id, max_retries=1)
+    assert '3858' not in list(result['proposal_id'])
+    assert '6621' in list(result['proposal_id'])
+
+
 def test_query_mast_slice_retry(monkeypatch):
     class FailingObs:
         tries = 0

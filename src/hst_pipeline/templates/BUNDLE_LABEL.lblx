@@ -95,7 +95,7 @@ $ONCE(inst_ids=(', ').join(inst_id_li))
         </Observing_System>
     $FOR(target=target_identifications)
         <Target_Identification>
-            <name>$target['name']$</name>$NOESCAPE("" if target['name'] != "UNK" else "  <!--Unknown target-->")$
+            <name>$target['name']$</name>
         $FOR(alt=target['alternate_designations'])
             <alternate_designation>$alt$</alternate_designation>
         $END_FOR

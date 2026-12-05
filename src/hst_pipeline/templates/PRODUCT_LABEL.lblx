@@ -161,7 +161,7 @@ $END_FOR
 $FOR(target=target_identifications)
 
     <Target_Identification>
-      <name>$target[0]$</name>$NOESCAPE("" if target[0] != "UNK" else "  <!--Unknown target-->")$
+      <name>$target[0]$</name>
   $FOR(alt=target[1])
       <alternate_designation>$alt$</alternate_designation>
   $END_FOR
