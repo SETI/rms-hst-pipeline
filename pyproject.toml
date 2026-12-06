@@ -21,6 +21,8 @@ dependencies = [
   # Parses the downloaded .apt files and the handbook labels without the XML attacks
   # the standard library parsers allow (bandit B314, B318).
   "defusedxml>=0.7",
+  # Plots the one-dimensional HSP data as browse products (browse/hsp_browse.py).
+  "matplotlib>=3.8",
   "numpy>=2.4.4",
   "requests>=2.31",
   "unidecode>=1.3",
@@ -28,6 +30,7 @@ dependencies = [
   # queue has only ever been run against 2.x.
   "SQLAlchemy>=2.0",
   # RMS packages, floored at the versions the pipeline has been run against.
+  "rms-filecache>=3.2.0",
   "rms-julian>=3.0.2",
   "rms-pdslogger>=3.2.1",
   # Not published on PyPI, so it is installed straight from GitHub. PyPI rejects direct
