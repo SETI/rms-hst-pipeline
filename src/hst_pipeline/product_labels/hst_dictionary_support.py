@@ -546,8 +546,15 @@ def fill_hst_dictionary(ref_hdulist, spt_hdulist, filepath='', logger=None):
 
     if scidata:
         warn_if_missing = hst_proposal_id in {5167, 5837, 6025, 6029}
-        hst_dictionary['exposure_type'] = get_or_log(merged, 'EXPFLAG',
-                                                     warn=warn_if_missing)
+        exposure_type = get_or_log(merged, 'EXPFLAG', warn=warn_if_missing)
+
+        # The dmf file, FGS's spt file and its only file with EXPFLAG, leaves the
+        # keyword blank; a blank value is treated as missing.
+        if instrument_id == 'FGS' and not str(exposure_type).strip():
+            logger.info('Blank FITS keyword EXPFLAG treated as missing', filepath)
+            exposure_type = 'UNK'
+
+        hst_dictionary['exposure_type'] = exposure_type
 
     ##############################
     # filter_name
