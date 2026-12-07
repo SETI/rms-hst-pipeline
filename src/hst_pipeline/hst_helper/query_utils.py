@@ -49,8 +49,14 @@ def ymd_tuple_to_mjd(ymd):
 ##########################################################################################
 
 class IncompleteDownloadError(IOError):
-    """A downloaded file is not the size that MAST lists for it."""
-    pass
+    """A downloaded file is not the size that MAST lists for it.
+
+    Attributes:
+        size    the size in bytes of the file that was downloaded, or None.
+    """
+    def __init__(self, message, size=None):
+        super().__init__(message)
+        self.size = size
 
 # Seconds to wait before each successive retry of a failed request; the last is repeated.
 RETRY_WAITS = (10, 30, 60, 120, 240)
@@ -124,7 +130,8 @@ DOWNLOAD_TIMEOUT = (60, 300)
 # Bytes read at a time while downloading
 DOWNLOAD_CHUNK_SIZE = 1 << 20
 
-def download_mast_file(uri, local_path, expected_size=None, session=None):
+def download_mast_file(uri, local_path, expected_size=None, session=None,
+                       accepted_size=None):
     """Download one file from MAST, with timeouts, so that a stalled transfer raises an
     error instead of waiting forever. The file is written as local_path +
     PARTIAL_DOWNLOAD_SUFFIX and renamed to local_path once it is complete.
@@ -135,9 +142,14 @@ def download_mast_file(uri, local_path, expected_size=None, session=None):
         local_path       the path to write.
         expected_size    the file size in bytes that MAST lists, or None if unknown.
         session          requests.Session to use; None for a new connection.
+        accepted_size    another size in bytes to accept, or None; see
+                         unlisted_size_to_accept.
+
+    Returns:    the size in bytes of the file written.
 
     Raises:     requests.exceptions.RequestException for a failed request, or
-                IncompleteDownloadError if the file is not expected_size bytes long.
+                IncompleteDownloadError if the file is neither expected_size nor
+                accepted_size bytes long.
     """
     url = MAST_DOWNLOAD_URL + '?uri=' + quote(uri, safe=':/')
     partial_path = local_path + PARTIAL_DOWNLOAD_SUFFIX
@@ -150,13 +162,77 @@ def download_mast_file(uri, local_path, expected_size=None, session=None):
                     f.write(chunk)
 
         size = os.path.getsize(partial_path)
-        if expected_size is not None and size != expected_size:
+        if expected_size is not None and size not in (expected_size, accepted_size):
             raise IncompleteDownloadError(f'{os.path.basename(local_path)} is {size} '
-                                          f'bytes; MAST lists {expected_size}')
+                                          f'bytes; MAST lists {expected_size}', size)
         os.replace(partial_path, local_path)
     finally:
         if os.path.exists(partial_path):
             os.remove(partial_path)
+
+    return size
+
+# Every FITS file is a whole number of these blocks, in bytes
+FITS_BLOCK_SIZE = 2880
+
+def unlisted_size_to_accept(rejected_sizes, max_retries, filename):
+    """The size to accept, other than the one MAST lists, on the last attempt at a
+    download whose earlier attempts were all rejected for not being the listed size.
+
+    MAST sometimes lists a size for a file that differs from the file it serves; e.g.,
+    in 13609 and 13633, a trl file one FITS block longer or shorter than listed. Every
+    attempt then gets the same file. On the last attempt, that size is accepted if every
+    earlier attempt got it and it is a whole number of FITS blocks.
+
+    Input:
+        rejected_sizes    the sizes of the files downloaded by the earlier attempts.
+        max_retries       the number of attempts at the download.
+        filename          the file's name.
+
+    Returns:    the size to accept, or None.
+    """
+    if (len(rejected_sizes) != max_retries - 1 or not rejected_sizes
+            or len(set(rejected_sizes)) != 1 or not filename.endswith('.fits')):
+        return None
+    size = rejected_sizes[0]
+    if size is None or size <= 0 or size % FITS_BLOCK_SIZE:
+        return None
+    return size
+
+def download_mast_file_with_retries(uri, local_path, expected_size, session, logger,
+                                    max_retries=RETRY):
+    """Download one file from MAST with download_mast_file, retrying it if it fails (see
+    with_retries). On the last attempt, a file of the same size as every earlier one is
+    accepted even if MAST lists another size (see unlisted_size_to_accept); a WARNING
+    is logged.
+
+    Input:
+        uri              the file's MAST data URI.
+        local_path       the path to write.
+        expected_size    the file size in bytes that MAST lists, or None if unknown.
+        session          requests.Session to use; None for a new connection.
+        logger           pdslogger to use.
+        max_retries      the number of attempts; see with_retries.
+    """
+    filename = os.path.basename(uri)
+    rejected_sizes = []
+
+    def attempt():
+        accepted_size = unlisted_size_to_accept(rejected_sizes, max_retries, filename)
+        try:
+            if accepted_size is None:
+                return download_mast_file(uri, local_path, expected_size, session)
+            return download_mast_file(uri, local_path, expected_size, session,
+                                      accepted_size=accepted_size)
+        except IncompleteDownloadError as error:
+            rejected_sizes.append(error.size)
+            raise
+
+    size = with_retries(attempt, f'Download of {filename}', logger, max_retries)
+    if expected_size is not None and size is not None and size != expected_size:
+        logger.warning(f'{filename} is {size} bytes on all {max_retries} attempts, '
+                       f'a whole number of FITS blocks; MAST lists {expected_size}; kept',
+                       local_path)
 
 def listed_size(row):
     """The size in bytes that MAST lists for a product row, or None if it lists none.
@@ -672,9 +748,8 @@ def download_files(table, dir, logger=None, testing=False, filename_fn=None,
                     kept += 1
                     continue
 
-                with_retries(lambda uri=row['dataURI'], path=local_path, size=size:
-                                 download_mast_file(uri, path, size, session),
-                             f'Download of {product_fname}', logger, max_retries)
+                download_mast_file_with_retries(row['dataURI'], local_path, size,
+                                                session, logger, max_retries)
                 downloaded += 1
 
         logger.info(f'Downloading files to {dir} has completed! '

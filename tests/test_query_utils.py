@@ -1,4 +1,5 @@
 import http.server
+import os
 import socket
 import socketserver
 import threading
@@ -746,6 +747,76 @@ def test_download_files_resumes_a_failed_visit(tmp_path, monkeypatch):
     assert query_utils.download_files(rows, str(tmp_path),
                                       filename_fn=query_utils.tmp_download_filename) == 3
     assert calls == ['b_raw.fits', 'c_raw.fits', 'd_raw.fits']
+
+
+class _ListLogger:
+    """Records the messages logged at each level."""
+    def __init__(self):
+        self.messages = []
+    def info(self, message, *args):
+        self.messages.append(('info', message))
+    def warning(self, message, *args):
+        self.messages.append(('warning', message))
+
+
+BLOCK = query_utils.FITS_BLOCK_SIZE
+
+
+@pytest.mark.parametrize('rejected_sizes,max_retries,filename,expected', [
+    ([3 * BLOCK] * 4, 5, 'x_trl.fits', 3 * BLOCK),       # every attempt the same
+    ([3 * BLOCK] * 3, 5, 'x_trl.fits', None),            # not yet the last attempt
+    ([3 * BLOCK, 3 * BLOCK, 2 * BLOCK, 3 * BLOCK], 5, 'x_trl.fits', None),  # differ
+    ([3 * BLOCK + 1] * 4, 5, 'x_trl.fits', None),        # not whole FITS blocks
+    ([0] * 4, 5, 'x_trl.fits', None),                    # empty
+    ([None] * 4, 5, 'x_trl.fits', None),                 # size unknown
+    ([3 * BLOCK] * 4, 5, 'x_raw.jpg', None),             # not a FITS file
+    ([], 1, 'x_trl.fits', None),                         # a single attempt
+])
+def test_unlisted_size_to_accept(rejected_sizes, max_retries, filename, expected):
+    assert query_utils.unlisted_size_to_accept(rejected_sizes, max_retries,
+                                               filename) == expected
+
+
+def _download_with_retries(tmp_path, monkeypatch, served_sizes, filename='x_trl.fits',
+                           listed=79 * BLOCK):
+    """Download a file listed as `listed` bytes from a server that sends served_sizes
+    bytes on successive attempts. Return (path, logger)."""
+    monkeypatch.setattr(query_utils.time, 'sleep', lambda seconds: None)
+    session = _FakeSession(*[_FakeResponse([b'x' * n]) for n in served_sizes])
+    path = str(tmp_path / f'tmp_{filename}')
+    logger = _ListLogger()
+    query_utils.download_mast_file_with_retries(f'mast:HST/product/{filename}', path,
+                                                listed, session, logger,
+                                                max_retries=len(served_sizes))
+    return (path, logger)
+
+
+def test_download_keeps_a_file_mast_lists_with_another_size(tmp_path, monkeypatch):
+    # 13633's icii04ekq_trl.fits was 230400 bytes on every attempt; MAST lists 227520
+    (path, logger) = _download_with_retries(tmp_path, monkeypatch, [80 * BLOCK] * 3)
+    assert os.path.getsize(path) == 80 * BLOCK
+    warnings = [message for (level, message) in logger.messages if level == 'warning']
+    assert warnings == ['x_trl.fits is 230400 bytes on all 3 attempts, a whole number '
+                        'of FITS blocks; MAST lists 227520; kept']
+
+
+def test_download_gets_the_listed_size_on_the_last_attempt(tmp_path, monkeypatch):
+    (path, logger) = _download_with_retries(tmp_path, monkeypatch,
+                                            [80 * BLOCK, 80 * BLOCK, 79 * BLOCK])
+    assert os.path.getsize(path) == 79 * BLOCK
+    assert not [level for (level, _) in logger.messages if level == 'warning']
+
+
+@pytest.mark.parametrize('served_sizes,filename', [
+    ([80 * BLOCK, 81 * BLOCK, 80 * BLOCK], 'x_trl.fits'),     # sizes differ
+    ([80 * BLOCK - 7] * 3, 'x_trl.fits'),                     # truncated
+    ([80 * BLOCK] * 3, 'x_raw.jpg'),                          # not a FITS file
+])
+def test_download_rejects_a_file_of_another_size(tmp_path, monkeypatch, served_sizes,
+                                                 filename):
+    with pytest.raises(query_utils.IncompleteDownloadError):
+        _download_with_retries(tmp_path, monkeypatch, served_sizes, filename)
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_download_files_gives_up_on_a_file(tmp_path, monkeypatch):
