@@ -237,7 +237,10 @@ pattern out, and finalizing warns if a handbook it names is missing from `HST_HA
 
 Labels use PDS4 Information Model 1.26.0.0 (`PDS4_PDS_1Q00`), the HST dictionary
 `PDS4_HST_1M00_1100` (its latest release), and the Display dictionary
-`PDS4_DISP_1Q00_1510`. The version appears in every template, in `hst_helper`
+`PDS4_DISP_1Q00_1510`. A blank `EXPFLAG` (in the FGS dmf files of 04669, 05641, 06258,
+06272, and 06273) makes `exposure_type` nil with `nilReason="missing"`; a missing one is
+`INDETERMINATE`. That element isn't nillable in `PDS4_HST_1M00_1100`, so those labels
+fail validation until a revised HST dictionary makes it nillable. The version appears in every template, in `hst_helper`
 (`INFORMATION_MODEL_VERSION` and the schema collection's `*_LIDVID`s), in `xml/`, and in
 `validate-pdart`; change them together. Reference types follow the product class:
 `Product_Ancillary` labels use `ancillary_to_*`, and observational products refer to

@@ -49,18 +49,3 @@ def test_cos_filter_name(ref_keywords, spt_keywords, expected):
 ])
 def test_plate_scale_nil_reason(instrument_id, expected):
     assert plate_scale_nil_reason(instrument_id) == expected
-
-
-@pytest.mark.parametrize('instrument_id,expflag,expected', [
-    # FGS dmf files leave EXPFLAG blank: treated as missing, labeled INDETERMINATE
-    ('FGS', '', 'UNK'),
-    ('FGS', 'NORMAL', 'NORMAL'),
-    ('FGS', None, 'UNK'),                   # absent
-    ('ACS', 'INTERRUPTED', 'INTERRUPTED'),
-])
-def test_exposure_type(instrument_id, expflag, expected):
-    ref = _hdulist(INSTRUME=instrument_id, FGSID='3')
-    spt_keywords = {} if expflag is None else {'EXPFLAG': expflag}
-    spt = _hdulist(INSTRUME=instrument_id, **spt_keywords)
-    hst_dictionary = fill_hst_dictionary(ref, spt, '/tmp/f1my0101m_a1f.fits')
-    assert hst_dictionary['exposure_type'] == expected

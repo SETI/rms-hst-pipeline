@@ -245,7 +245,8 @@ $END_FOR
         </hst:Tracking_Parameters>
         <hst:Exposure_Parameters>
           <hst:exposure_duration unit="s">$hst_dictionary["exposure_duration"]$</hst:exposure_duration>
-          <hst:exposure_type>$REPLACE_UNK(hst_dictionary["exposure_type"], 'INDETERMINATE')$</hst:exposure_type>
+          $ONCE(x=str(hst_dictionary["exposure_type"]).strip())
+          <hst:exposure_type$"" if x else ' xsi:nil="true" nilReason="missing"'$>$REPLACE_UNK(x, 'INDETERMINATE')$</hst:exposure_type>
         </hst:Exposure_Parameters>
         <hst:Wavelength_Filter_Grating_Parameters>
           <hst:filter_name>$hst_dictionary["filter_name"]$</hst:filter_name>
