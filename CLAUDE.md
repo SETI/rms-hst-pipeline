@@ -121,7 +121,14 @@ as `*.pending`; `hst-label-products` commits them once it has labeled the visit
 (`fs_utils.commit_visit_lists`), and a failed `hst-retrieve-visit` discards them, so an
 unfinished visit is found changed again. `hst-get-program-info` gives every proposal file
 one download replaces the same `-<ymdhms>` in `backups/`; the document's minor version
-is the number of such times (`finalize_document.count_document_revisions`).
+is the number of such times (`finalize_document.count_document_revisions`). So a file is
+replaced only by a download whose bytes differ and that is the file it should be
+(`get_program_info.proposal_file_problem`): a `.pdf` must start with `%PDF`, and the
+others must not be HTML pages. MAST sometimes returns an error page ("Can't connect to
+MASTOPSDB1") with HTTP status 200 in place of the `<nnnnn>.html` proposal page; it is
+retried, and neither it nor an empty page replaces a saved page
+(`get_program_info.mast_page_kind`). If MAST keeps failing and no page is saved, the task
+fails (`ProposalPageError`) rather than citing the observation records.
 
 `hst-label-products --visit` compares each product with its previous version in the
 program's bundle (`--old` overrides). A label whose FITS file is identical and whose
