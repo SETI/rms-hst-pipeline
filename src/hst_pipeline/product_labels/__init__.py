@@ -738,6 +738,8 @@ def label_hst_fits_filepaths(filepaths, root='', *,
 
     # Identify all reference files and generate the needed info
     target_failures = []        # (spt file path, error message) for unidentified targets
+    identified_by_key = {}      # target_key -> target identifications
+    failed_parallels = {}       # ipppssoot -> (spt file path, target_key)
     for ipppssoot, ipppssoot_dict in info_by_ipppssoot.items():
         reference_dict = ipppssoot_dict['reference_dict']
 
@@ -826,17 +828,36 @@ def label_hst_fits_filepaths(filepaths, root='', *,
                             ipppssoot_dict['spt_fullpath'])
             except (ValueError, KeyError) as e:
                 message = str(e).strip('"')
-                logger.error(message, spt_fullpath)
                 target_failures.append((spt_fullpath, message))
+                if is_parallel_target(spt_hdulist[0].header):
+                    failed_parallels[ipppssoot] = (spt_fullpath,
+                                                   target_key(spt_hdulist[0].header))
+                    logger.info(message, spt_fullpath)
+                else:
+                    logger.error(message, spt_fullpath)
             except Exception as e:
                 logger.exception(e)
                 target_failures.append((spt_fullpath, f'{type(e).__name__}: {e}'))
 
+        if target_ids:
+            identified_by_key.setdefault(target_key(spt_hdulist[0].header), target_ids)
         ipppssoot_dict['target_identifications'] = target_ids
 
         if ref_hdulist:
             ref_hdulist.close()
         spt_hdulist.close()
+
+    # A parallel exposure (TARGNAME "ANY") whose target is unknown takes the targets of
+    # an exposure of the same target and orbit
+    resolved = parallel_target_identifications(failed_parallels, identified_by_key,
+                                               logger)
+    for (ipppssoot, target_ids) in resolved.items():
+        info_by_ipppssoot[ipppssoot]['target_identifications'] = target_ids
+    resolved_paths = {failed_parallels[ipppssoot][0] for ipppssoot in resolved}
+    target_failures = [f for f in target_failures if f[0] not in resolved_paths]
+    for (spt_fullpath, message) in target_failures:
+        if spt_fullpath in {path for (path, _) in failed_parallels.values()}:
+            logger.error(message, spt_fullpath)
 
     # A label must name its target, so write no label at all if any target is unknown
     if target_failures:
@@ -1137,6 +1158,61 @@ def label_hst_fits_filepaths(filepaths, root='', *,
             TEMPLATE.write(basename_dict, label_path)
 
 ##########################################################################################
+
+# TARGNAME of an exposure taken in parallel with another, which names no target of its own
+PARALLEL_TARGNAMES = {'ANY'}
+
+# A TARG_ID that names a target of the program, e.g., "10514_3"
+TARG_ID_REGEX = re.compile(r'\d+_\w+')
+
+def is_parallel_target(spt_header):
+    """True if an SPT header describes an exposure taken in parallel with another, such
+    as the ACS/WFC images taken alongside HRC images of a Kuiper belt object; its
+    TARGNAME, "ANY", names no target.
+
+    Input:
+        spt_header      the SPT header, an astropy.io.fits.Header or a dictionary.
+
+    Returns:            True if the TARGNAME is one of PARALLEL_TARGNAMES.
+    """
+    return str(spt_header.get('TARGNAME', '')).strip().upper() in PARALLEL_TARGNAMES
+
+def target_key(spt_header):
+    """The target and orbit an SPT header describes: its TARG_ID and its MT_LV1_* moving
+    target keywords. A parallel exposure of the same target shares both.
+
+    Input:
+        spt_header      the SPT header, an astropy.io.fits.Header or a dictionary.
+
+    Returns:            a tuple (TARG_ID, tuple of the MT_LV1_* values in key order).
+    """
+    targ_id = str(spt_header.get('TARG_ID', '')).strip()
+    keys = sorted(k for k in spt_header.keys() if str(k).upper().startswith('MT_LV1_'))
+    return (targ_id, tuple(str(spt_header[k]).strip() for k in keys))
+
+def parallel_target_identifications(failed_parallels, identified_by_key, logger=None):
+    """Identify the targets of parallel exposures (see is_parallel_target) from those of
+    other exposures in the same visit with the same TARG_ID and moving target keywords.
+
+    Input:
+        failed_parallels    a dictionary ipppssoot -> (SPT file path, target_key) of the
+                            parallel exposures whose targets could not be identified.
+        identified_by_key   a dictionary target_key -> list of Target_Identification
+                            tuples of the exposures whose targets were identified.
+        logger              pdslogger to use; None for default EasyLogger.
+
+    Returns:                a dictionary ipppssoot -> list of Target_Identification
+                            tuples, for the parallel exposures resolved this way.
+    """
+    logger = logger or pdslogger.EasyLogger()
+    resolved = {}
+    for (ipppssoot, (spt_fullpath, key)) in failed_parallels.items():
+        if not TARG_ID_REGEX.fullmatch(key[0]) or key not in identified_by_key:
+            continue
+        resolved[ipppssoot] = identified_by_key[key]
+        logger.info(f'Parallel exposure takes the targets of TARG_ID {key[0]}: '
+                    + str([rec[0] for rec in resolved[ipppssoot]]), spt_fullpath)
+    return resolved
 
 class UnidentifiedTargetError(ValueError):
     """Raised by label_hst_fits_filepaths when the target of one or more observations

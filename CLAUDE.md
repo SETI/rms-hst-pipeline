@@ -275,7 +275,10 @@ is never finalized with a target it can't name. The fix is an entry in `rms-hst-
 `_HST_PROGRAM_OVERRIDES` (e.g., the occulted star and occulting body of an HSP
 occultation), or excluding the program at the query if it isn't planetary. An
 identification copied from a previous label is used only if none of its targets is a
-placeholder (`UNK` or an empty LID).
+placeholder (`UNK` or an empty LID). A parallel exposure (`TARGNAME` `ANY`, e.g., the
+ACS/WFC images taken alongside HRC images of a KBO) whose target can't be identified
+takes the targets of an exposure in the same visit with the same `TARG_ID` and `MT_LV1_*`
+keywords (`product_labels.parallel_target_identifications`).
 
 Every task's entry point opens its logger with `hst_helper.log_support.setup_task_logger`
 and closes it with `close_task_logger`. Besides the timestamped log, the logger appends

@@ -124,3 +124,63 @@ def test_previous_target_identifications_placeholder(placeholder):
     # A previous label with any unidentified target is identified again, all of it
     xml_content = _label_with_targets([JUPITER, placeholder])
     assert previous_target_identifications(xml_content) == []
+
+
+# A Kuiper belt object observed with the HRC, and an ACS/WFC exposure taken in parallel
+# with it (TARGNAME "ANY"), which shares its TARG_ID and orbit (program 10514)
+KBO_HEADER = {'TARG_ID': '10514_3', 'TARGNAME': '79360',
+              'MT_LV1_1': 'TYPE=ASTEROID,A=43.906627137,E=0.01367083,I=2.2464086,'
+                          'O=304.3695'}
+PARALLEL_HEADER = dict(KBO_HEADER, TARGNAME='ANY')
+SILA: tuple[str, list[str], str, list[str], str] = (
+    '79360 Sila-Nunam', [], 'Trans-Neptunian Object', [],
+    'urn:nasa:pds:context:target:trans-neptunian_object.79360_sila-nunam')
+
+
+@pytest.mark.parametrize('header,expected', [
+    (PARALLEL_HEADER, True),
+    (dict(PARALLEL_HEADER, TARGNAME=' any '), True),
+    (KBO_HEADER, False),
+    ({}, False),
+])
+def test_is_parallel_target(header, expected):
+    assert product_labels.is_parallel_target(header) is expected
+
+
+def test_target_key():
+    assert product_labels.target_key(PARALLEL_HEADER) == product_labels.target_key(
+        KBO_HEADER)
+    assert product_labels.target_key(dict(KBO_HEADER, TARG_ID='10514_4')) != \
+        product_labels.target_key(KBO_HEADER)
+    assert product_labels.target_key(dict(KBO_HEADER, MT_LV1_1='STD=JUPITER')) != \
+        product_labels.target_key(KBO_HEADER)
+
+
+def test_parallel_target_identifications():
+    key = product_labels.target_key(KBO_HEADER)
+    other = product_labels.target_key(dict(KBO_HEADER, TARG_ID='10514_4'))
+    any_key = product_labels.target_key(dict(KBO_HEADER, TARG_ID='ANY'))
+    failed = {'j9fw03020': ('j9fw03020_spt.fits', key),
+              'j9fw04020': ('j9fw04020_spt.fits', other),       # no matching exposure
+              'jbu511okq': ('jbu511okq_spt.fits', any_key)}     # TARG_ID names no target
+    identified = {key: [SILA], any_key: [JUPITER]}
+    resolved = product_labels.parallel_target_identifications(failed, identified,
+                                                              pdslogger.NullLogger())
+    assert resolved == {'j9fw03020': [SILA]}
+
+
+def test_parallel_target_takes_identified_targets(tmp_path, monkeypatch):
+    # The golden visit's one exposure stands in for both: the first identification fails
+    # as for a parallel exposure, and resolves from the targets recorded for the same key
+    visit = _visit_copy(tmp_path)
+    monkeypatch.setattr(product_labels, 'is_parallel_target', lambda header: True)
+    monkeypatch.setattr(product_labels, 'parallel_target_identifications',
+                        lambda failed, identified, logger=None:
+                        {ipppssoot: [JUPITER] for ipppssoot in failed})
+    monkeypatch.setattr(product_labels, 'hst_target_identifications',
+                        _fail_identification)
+
+    label_hst_fits_directories([str(visit)], retrieval_date='2026-01-02')
+
+    raw_label = (visit / 'n4wl01xdq_raw.lblx').read_text()
+    assert '<name>Jupiter</name>' in raw_label
