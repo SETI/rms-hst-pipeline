@@ -215,7 +215,9 @@ from MAST's observation records of the program (`obs_title`, `proposal_pi`,
 directory, which isn't delivered (`citation_information_from_mast.
 citation_information_from_observations`). A scheduling priority ending the title (" -
 HIGH") is dropped. The cycle is the one the title names, or Cycle 0 if every observation
-ended before Cycle 1 began (1 July 1991); otherwise there's no citation. Such a program
+ended before Cycle 1 began (1 July 1991); otherwise there's no citation, unless
+`citation_information_from_mast.CYCLE_OVERRIDES` gives the cycle by hand (2957, a Cycle 1
+DD program; neighboring program numbers don't settle the cycle in this era). Such a program
 has no document of its own, so its document collection holds only the handbooks, and its
 investigation's description says no abstract is available. The citation is read from
 these files whenever it's needed (`general_utils.get_citation_info`); it isn't saved

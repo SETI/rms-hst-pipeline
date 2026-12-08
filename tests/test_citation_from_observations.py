@@ -29,6 +29,9 @@ SUMMARIES = {
            'SEARCH FOR EVIDENCE OF ACTIVE ICE VOLCANISM ON EUROPA CYCLE3 - HIGH', 49185.6),
     4600: ('GO', 'Clarke, John T.',
            'FUV SPECTROSCOPY OF IOS SO2 ATMOSPHERE AND SURFACE -- CYCLE 3 HIGH', 49200.9),
+    # Neither title nor dates give the cycle; it comes from CYCLE_OVERRIDES
+    2957: ('GO/DD', 'Stern, S. Alan', 'HIGH RESOLUTION UV SPECTROSCOPY OF TRITON',
+           48559.1),
 }
 
 
@@ -57,6 +60,9 @@ def _write(tmp_path, summary):
     (4600, 'FUV Spectroscopy of Ios SO2 Atmosphere and Surface - Cycle 3', 3,
      'John T. Clarke, "FUV Spectroscopy of Ios SO2 Atmosphere and Surface - Cycle 3", '
      'HST Program 4600, 1993.'),
+    (2957, 'High Resolution UV Spectroscopy of Triton', 1,
+     'S. Alan Stern, "High Resolution UV Spectroscopy of Triton", '
+     'HST Cycle 1 Program 2957, 1992.'),
 ])
 def test_citation_from_observations(tmp_path, propno, title, cycle, description):
     info = Citation_Information.create_from_file(_write(tmp_path, _summary(propno)))

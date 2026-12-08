@@ -100,6 +100,14 @@ PRIORITY_SUFFIX_REGEX = re.compile(r'[\s/-]*\b(?:HIGH|MEDIUM|LOW)\s*$', re.I)
 # to Cycle 0, the verification period after launch.
 CYCLE_1_START_MJD = 48438.0
 
+# The cycles of programs whose cycle neither their title nor their observation dates
+# give, keyed by proposal number. 2957 is a Director's Discretionary program observed in
+# October 1991, during Cycle 1; the program numbers around it belong to Cycles 0, 1, and
+# 2, so they don't settle it.
+CYCLE_OVERRIDES = {
+    2957: 1,
+}
+
 def summarize_observations(table):
     """Return the citation info that MAST's observation records give for a program, as a
     dictionary with keys "proposal_id", "proposal_type", "proposal_pi", "obs_title", and
@@ -174,8 +182,11 @@ def citation_information_from_observations(filename):
 
     Returns:    the tuple of citation information.
 
+    The cycle is the one CYCLE_OVERRIDES gives for the program, if any; otherwise see
+    cycle_of_observations().
+
     Raises:     ValueError if the summary lacks the proposal number, PI, or title, or the
-                cycle cannot be told; see cycle_of_observations().
+                cycle cannot be told.
     """
     with open(filename, encoding='utf-8') as f:
         summary = json.load(f)
@@ -190,9 +201,12 @@ def citation_information_from_observations(filename):
     if not title:
         raise ValueError('missing title in ' + filename)
 
-    try:
-        cycle = cycle_of_observations(title, summary['last_observation_mjd'])
-    except ValueError as e:
-        raise ValueError(f'{e} in {filename}') from None
+    if propno in CYCLE_OVERRIDES:
+        cycle = CYCLE_OVERRIDES[propno]
+    else:
+        try:
+            cycle = cycle_of_observations(title, summary['last_observation_mjd'])
+        except ValueError as e:
+            raise ValueError(f'{e} in {filename}') from None
 
     return (propno, summary.get('proposal_type', ''), cycle, [pi], title, 0, 0, '')
