@@ -704,6 +704,50 @@ def test_download_mast_file_times_out_on_a_stalled_server(tmp_path, monkeypatch)
     server.server_close()
 
 
+class _SilentHandler(http.server.BaseHTTPRequestHandler):
+    """Accepts the request, then sends nothing, as MAST did to a query that hung for
+    hours."""
+    def do_GET(self):
+        time.sleep(3)
+    def log_message(self, *args):
+        pass
+
+
+def test_query_session_times_out_on_a_silent_server():
+    # A request sent without a timeout, as astroquery sends its queries, gives up when the
+    # server says nothing, with an error that with_retries retries
+    server = socketserver.TCPServer(('127.0.0.1', 0), _SilentHandler)
+    thread = threading.Thread(target=server.handle_request, daemon=True)
+    thread.start()
+    with requests.Session() as session:
+        query_utils.set_query_timeout(session, (5, 0.5))
+        start = time.monotonic()
+        with pytest.raises(requests.exceptions.ReadTimeout) as error:
+            session.get(f'{LOCALHOST}{server.server_address[1]}/query')
+        assert time.monotonic() - start < 2.5
+    assert query_utils.is_retryable(error.value)
+    thread.join(timeout=5)
+    server.server_close()
+
+
+def test_mast_query_session_has_query_timeout():
+    # The autouse fixture replaces query_utils.Observations, so check astroquery's own
+    from astroquery.mast import Observations
+    for url in ('https://mast.stsci.edu/portal/Mashup/Mashup.asmx/invoke',
+                'http://mast.stsci.edu/'):
+        adapter = Observations._session.get_adapter(url)
+        assert isinstance(adapter, query_utils.TimeoutHTTPAdapter)
+        assert adapter.timeout == query_utils.QUERY_TIMEOUT
+
+
+@pytest.mark.parametrize('timeout, expected', [(None, (1, 2)), (7, 7), ((3, 4), (3, 4))])
+def test_timeout_adapter_keeps_a_given_timeout(timeout, expected):
+    adapter = query_utils.TimeoutHTTPAdapter((1, 2))
+    with mock.patch.object(requests.adapters.HTTPAdapter, 'send') as send:
+        adapter.send('request', timeout=timeout)
+    send.assert_called_once_with('request', stream=False, timeout=expected)
+
+
 def _product_row(name, size=4):
     return {'obs_collection': 'HST', 'obs_id': name[:9], 'productFilename': name,
             'dataURI': f'mast:HST/product/{name}', 'size': size}

@@ -108,7 +108,10 @@ way a later attempt may not repeat (`query_utils.with_retries`; astroquery and r
 raise their own error classes, not the built-in `ConnectionError`/`TimeoutError`). Files
 are downloaded by `query_utils.download_mast_file`, not astroquery's
 `Observations.download_file`, which has no timeout; a server silent for
-`DOWNLOAD_TIMEOUT` raises. A file that isn't the size MAST lists is retried, but MAST
+`DOWNLOAD_TIMEOUT` raises. astroquery sends its queries and product lists without a
+timeout too, so `query_utils` mounts a `TimeoutHTTPAdapter` on its session
+(`Observations._session`) that gives each such request `QUERY_TIMEOUT`; a MAST query once
+hung for hours. A file that isn't the size MAST lists is retried, but MAST
 sometimes lists the wrong size (in 13609 and 13633, a trl file one FITS block longer or
 shorter): on the last attempt, a `.fits` file the same size on every attempt and a whole
 number of 2880-byte FITS blocks is kept, with a WARNING

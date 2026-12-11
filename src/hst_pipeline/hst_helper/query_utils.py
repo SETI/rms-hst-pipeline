@@ -11,6 +11,7 @@ import os
 import pdslogger
 import re
 import requests
+import requests.adapters
 import time
 from collections import defaultdict
 from urllib.parse import quote
@@ -115,6 +116,50 @@ def with_retries(func, description, logger=None, max_retries=RETRY):
             logger.info(f'{description} failed ({type(error).__name__}: {error}); '
                         f'retry #{attempt} of {max_retries - 1} in {wait} s')
             time.sleep(wait)
+
+##########################################################################################
+# Timing out MAST queries
+##########################################################################################
+
+# (connect, read) timeouts in seconds for each request that astroquery sends to MAST for a
+# query or product list: give up on a server that does not accept the connection within a
+# minute, or that sends nothing for five minutes. astroquery passes no timeout of its own,
+# so a connection that goes silent would otherwise wait forever; its conf.timeout is
+# checked only between polls of a query that MAST reports is still executing.
+QUERY_TIMEOUT = (60, 300)
+
+class TimeoutHTTPAdapter(requests.adapters.HTTPAdapter):
+    """An HTTPAdapter that sends a request made without a timeout with its own instead.
+
+    Attributes:
+        timeout    the timeout given to such a request, in seconds: a number or a
+                   (connect, read) tuple.
+    """
+    def __init__(self, timeout, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.timeout = timeout
+
+    def send(self, request, stream=False, timeout=None, **kwargs):
+        """Send the request, with this adapter's timeout if it has none."""
+        if timeout is None:
+            timeout = self.timeout
+        return super().send(request, stream=stream, timeout=timeout, **kwargs)
+
+def set_query_timeout(session, timeout=None):
+    """Make every request sent through session without a timeout use one, so that a
+    stalled request raises requests.exceptions.Timeout (which with_retries retries).
+
+    Input:
+        session    the requests.Session.
+        timeout    the timeout, in seconds: a number or a (connect, read) tuple; None for
+                   QUERY_TIMEOUT.
+    """
+    adapter = TimeoutHTTPAdapter(QUERY_TIMEOUT if timeout is None else timeout)
+    session.mount('https://', adapter)
+    session.mount('http://', adapter)
+
+# astroquery's MAST queries and product lists all go through this one session
+set_query_timeout(Observations._session)
 
 ##########################################################################################
 # Downloading files from MAST
