@@ -162,9 +162,14 @@ file with one Y-step per readout is 2-D. FOC raw images
 visit directory of their data quality collection (`suffix_info.HST_DQ_SUFFIXES`), since
 picmaker otherwise looks for the DQ file beside the image; flagged pixels are left out of
 the stretch but drawn normally (picmaker blacks them out only with `desnow`, which isn't
-passed). Non-image products, those of the non-imaging instruments (FGS, FOS, GHRS, HSP)
-and the COS and STIS spectra (`MAST_SPECTRUM_BROWSE_SUFFIXES`), keep MAST's JPEG/PNG
-previews, filed under their MAST names; no other MAST preview is downloaded. This needs
+passed). FGS and HSP science products, for which MAST has no previews, are plotted as
+PNGs by `hst-prepare-browse` with the plotters in `browse/` (`fgs_browse` for the FGS
+a1f-a3f time series, `hsp_browse` for the HSP c0f-c3f and d0f-d3f photometry;
+`suffix_info.PLOT_BROWSE_SUFFIXES`), in the parallel `browse_<inst>_<suffix>`
+collection; a file that can't be plotted is logged as an error and gets no plot. Other
+non-image products, those of FOS and GHRS and the COS and STIS spectra
+(`MAST_SPECTRUM_BROWSE_SUFFIXES`), keep MAST's JPEG/PNG previews, filed under their MAST
+names; no other MAST preview is downloaded. This needs
 `rms-picmaker` 2.3.0 or later; earlier releases can't read WFPC2 files or take
 `mask_ranges` or `dq_dir`.
 picmaker masks ACS, COS, NICMOS, STIS, and WFC3 images with the `DQ` extension of the same

@@ -9,8 +9,10 @@
 #   - data_{inst_id}_{suffix} or miscellaneous_{inst_id}_{suffix}
 # Files that belong in no collection stay in the inbox, and a warning is logged. Then,
 # picmaker generates a preview of each of the visit's image products (as listed in
-# PICMAKER_BROWSE_SUFFIXES) that lacks one, in browse_{inst_id}_{suffix}. Labels are
-# written afterward by the label_hst_products task, from the collection directories.
+# PICMAKER_BROWSE_SUFFIXES) that lacks one, in browse_{inst_id}_{suffix}, and the plotters
+# in hst_pipeline.browse plot each of its FGS and HSP science products (as listed in
+# PLOT_BROWSE_SUFFIXES) that lacks one. Labels are written afterward by the
+# label_hst_products task, from the collection directories.
 ##########################################################################################
 
 import filecmp
@@ -21,10 +23,14 @@ from astropy.io import fits
 from picmaker.options import get_parser as get_picmaker_parser
 from picmaker.picmaker import picmaker
 
+from hst_pipeline.browse.browse_utils import BROWSE_PLOT_EXTENSION
+from hst_pipeline.browse.fgs_browse import fgs_browse
+from hst_pipeline.browse.hsp_browse import hsp_browse
 from hst_pipeline.product_labels.suffix_info import (ACCEPTED_SUFFIXES,
                                                      PICMAKER_BROWSE_OPTIONS,
                                                      PICMAKER_BROWSE_REQUIREMENTS,
                                                      PICMAKER_BROWSE_SUFFIXES,
+                                                     PLOT_BROWSE_SUFFIXES,
                                                      HST_DQ_SUFFIXES,
                                                      browse_collection_name,
                                                      collection_name,
@@ -47,6 +53,14 @@ DATA_EXTENSIONS = ('fits', LABEL_SUFFIX.lstrip('.'))
 
 # Format of the browse products that picmaker generates.
 PICMAKER_EXTENSION = 'jpg'
+
+# The function that plots each instrument's products in PLOT_BROWSE_SUFFIXES, given as
+# {instrument_id: function}. Each takes the path of a FITS file and the directory to
+# write its PNG in, and raises ValueError if it cannot plot the file.
+PLOT_BROWSE_FUNCTIONS = {
+    'FGS': fgs_browse,
+    'HSP': hsp_browse,
+}
 
 
 def get_collection_dirname(filename):
@@ -98,7 +112,7 @@ def get_filed_path(proposal_id, visit, filename):
 def prepare_browse_products(proposal_id, visit, logger=None):
     """With a given proposal id & visit, move the downloaded files of the visit from the
     mastDownload inbox into their collection directories under the staging directory, then
-    generate the visit's missing picmaker browse products.
+    generate the visit's missing picmaker previews and FGS and HSP plots.
 
     A file that replaces one already filed (e.g., after a re-download) overwrites it. If
     two downloaded files share a basename, an identical repeat is dropped; a repeat with
@@ -169,6 +183,7 @@ def prepare_browse_products(proposal_id, visit, logger=None):
     logger.info(f'Moved {moved} file(s) from {inbox}')
 
     generate_picmaker_browse_products(proposal_id, visit, logger)
+    generate_plot_browse_products(proposal_id, visit, logger)
     return moved
 
 
@@ -241,6 +256,60 @@ def generate_picmaker_browse_products(proposal_id, visit, logger=None):
 
     if generated:
         logger.info(f'Generated {generated} picmaker browse product(s) for visit {visit}')
+    return generated
+
+
+def generate_plot_browse_products(proposal_id, visit, logger=None):
+    """Generate the PNG plots of one visit's FGS and HSP science products.
+
+    For each instrument and suffix in PLOT_BROWSE_SUFFIXES, every FITS file of the visit in
+    data_{inst_id}_{suffix} that has no plot yet gets one, made by the instrument's
+    function in PLOT_BROWSE_FUNCTIONS and named after it. The plot is written in the
+    visit directory of browse_{inst_id}_{suffix}, e.g.,
+    browse_fgs_a3f/visit_01/f5br0101m_a3f.png for
+    data_fgs_a3f/visit_01/f5br0101m_a3f.fits.
+    An existing plot is kept. A FITS file that cannot be plotted is logged as an error
+    and skipped.
+
+    Inputs:
+        proposal_id    a proposal id.
+        visit          two character visit.
+        logger         pdslogger to use; None for default EasyLogger.
+
+    Returns:    the number of browse products generated.
+    """
+    logger = logger or pdslogger.EasyLogger()
+    staging_root = get_program_dir_path(proposal_id, None, 'staging')
+
+    generated = 0
+    for (inst_id, suffixes) in PLOT_BROWSE_SUFFIXES.items():
+        plot = PLOT_BROWSE_FUNCTIONS[inst_id]
+        for suffix in suffixes:
+            data_dir = os.path.join(staging_root, collection_name(suffix, inst_id),
+                                    f'visit_{visit}')
+            if not os.path.isdir(data_dir):
+                continue
+            browse_dir = os.path.join(staging_root,
+                                      browse_collection_name(suffix, inst_id),
+                                      f'visit_{visit}')
+            for file in sorted(os.listdir(data_dir)):
+                stem, _, ext = file.rpartition('.')
+                if ext.lower() != 'fits' or get_instrument_id_from_fname(file) != inst_id:
+                    continue
+                browse_path = os.path.join(browse_dir, stem + BROWSE_PLOT_EXTENSION)
+                if os.path.exists(browse_path):
+                    continue
+                fits_path = os.path.join(data_dir, file)
+                try:
+                    plot(fits_path, browse_dir)
+                except Exception as e:
+                    logger.error(f'Cannot plot {fits_path}: {e}')
+                    continue
+                generated += 1
+                logger.info(f'Generated browse product: {browse_path}')
+
+    if generated:
+        logger.info(f'Generated {generated} plot browse product(s) for visit {visit}')
     return generated
 
 

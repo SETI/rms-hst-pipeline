@@ -27,6 +27,7 @@ from hst_pipeline.product_labels.suffix_info import (ACCEPTED_SUFFIXES,
                                                      PICMAKER_BROWSE_OPTIONS,
                                                      PICMAKER_BROWSE_REQUIREMENTS,
                                                      PICMAKER_BROWSE_SUFFIXES,
+                                                     PLOT_BROWSE_SUFFIXES,
                                                      browse_collection_name,
                                                      browse_data_collection_name,
                                                      browse_data_suffix,
@@ -133,6 +134,13 @@ def test_is_accepted_browse_suffix():
     for (instrument_id, suffixes) in PICMAKER_BROWSE_SUFFIXES.items():
         for suffix in suffixes + ('c0f', 'd0f', 'drw', 'drz_large'):
             assert not is_accepted_browse_suffix(suffix, instrument_id)
+    # FGS and HSP science products are plotted by the pipeline, so their MAST previews,
+    # if any, are not archived; MAST previews of their other products still are.
+    for (instrument_id, suffixes) in PLOT_BROWSE_SUFFIXES.items():
+        for suffix in suffixes:
+            assert not is_accepted_browse_suffix(suffix, instrument_id)
+    assert is_accepted_browse_suffix('q0f', 'HSP')
+    assert is_accepted_browse_suffix('dmf', 'FGS')
 
 
 def test_picmaker_browse_tables():
@@ -578,3 +586,110 @@ def test_generate_picmaker_browse_products_cos_images(tmp_path, monkeypatch):
     assert len(errors) == 1
     assert errors[0].startswith('Cannot read') and 'lbg501ecq_flt.fits' in errors[0]
 
+
+
+def test_plot_browse_tables():
+    # FGS and HSP, which MAST gives no previews, have their science products plotted, and
+    # nothing else does; HSP's data quality files are not plotted.
+    assert set(PLOT_BROWSE_SUFFIXES) == {'FGS', 'HSP'}
+    assert set(prepare_module.PLOT_BROWSE_FUNCTIONS) == set(PLOT_BROWSE_SUFFIXES)
+    assert not set(PLOT_BROWSE_SUFFIXES) & set(PICMAKER_BROWSE_SUFFIXES)
+    for (instrument_id, suffixes) in PLOT_BROWSE_SUFFIXES.items():
+        assert set(suffixes) <= ACCEPTED_SUFFIXES[instrument_id]
+    assert PLOT_BROWSE_SUFFIXES['FGS'] == ('a1f', 'a2f', 'a3f')
+    assert not {'q0f', 'q1f', 'q2f', 'q3f'} & set(PLOT_BROWSE_SUFFIXES['HSP'])
+
+
+def _write_hsp_fits(path, n=50):
+    """Write a small HSP science file: one-dimensional data with a BUNIT."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    primary = pyfits.PrimaryHDU(np.arange(n, dtype='float32'))
+    primary.header['BUNIT'] = 'CT/S'
+    pyfits.HDUList([primary]).writeto(path)
+
+
+def _write_fgs_fits(path, n=20):
+    """Write a small FGS science file: one row per group, and a table of time steps."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    groups = ('PMTXA', 'PMTXB', 'PMTYA', 'PMTYB', 'SSENCA', 'SSENCB', 'FLAGS')
+    primary = pyfits.PrimaryHDU(np.array([np.arange(n) + 10 * k
+                                          for k in range(len(groups))], dtype='int32'))
+    for (k, group) in enumerate(groups):
+        primary.header[f'GTYPE{k+1}'] = group
+    steps = pyfits.BinTableHDU.from_columns(
+        [pyfits.Column(name='CRPIX1', format='E', array=[1.] * len(groups)),
+         pyfits.Column(name='CD1_1', format='E', array=[0.025] * len(groups))])
+    pyfits.HDUList([primary, steps]).writeto(path)
+
+
+def test_generate_plot_browse_products(tmp_path, monkeypatch):
+    # Each FGS and HSP science file of the visit without a plot gets a PNG in the parallel
+    # browse collection. An existing plot is kept, a file that cannot be plotted is logged
+    # and skipped, HSP data quality files and other visits are left alone, and a rerun
+    # makes only what is still missing.
+    _use_tmp_staging(tmp_path, monkeypatch)
+    staging = tmp_path / 'hst_06258'
+    def data_path(inst, suffix, name, visit='01'):
+        return str(staging / f'data_{inst}_{suffix}' / f'visit_{visit}'
+                   / f'{name}_{suffix}.fits')
+
+    _write_fgs_fits(data_path('fgs', 'a1f', 'f2xx0101m'))
+    _write_fgs_fits(data_path('fgs', 'a3f', 'f2xx0101m'))
+    _write_fgs_fits(data_path('fgs', 'a3f', 'f2xx0201m', visit='02'))
+    _write_hsp_fits(data_path('hsp', 'c0f', 'v0xx0101t'))
+    _write_hsp_fits(data_path('hsp', 'd0f', 'v0xx0101t'))
+    _write_hsp_fits(data_path('hsp', 'q0f', 'v0xx0101t'))
+    _write_hsp_fits(data_path('hsp', 'c1f', 'v0xx0102t'))
+    _touch(str(staging / 'browse_hsp_c1f' / 'visit_01' / 'v0xx0102t_c1f.png'))
+    bad_hsp = data_path('hsp', 'c2f', 'v0xx0103t')
+    os.makedirs(os.path.dirname(bad_hsp))
+    pyfits.HDUList([pyfits.PrimaryHDU(np.zeros((4, 4)))]).writeto(bad_hsp)
+
+    errors = []
+    class FakeLogger:
+        def error(self, message):
+            errors.append(message)
+        def info(self, message):
+            pass
+    assert prepare_module.generate_plot_browse_products(6258, '01', FakeLogger()) == 4
+    browse = sorted(os.path.relpath(os.path.join(root, name), staging)
+                    for (root, _, names) in os.walk(staging) for name in names
+                    if root.startswith(str(staging / 'browse_')))
+    assert browse == ['browse_fgs_a1f/visit_01/f2xx0101m_a1f.png',
+                      'browse_fgs_a3f/visit_01/f2xx0101m_a3f.png',
+                      'browse_hsp_c0f/visit_01/v0xx0101t_c0f.png',
+                      'browse_hsp_c1f/visit_01/v0xx0102t_c1f.png',
+                      'browse_hsp_d0f/visit_01/v0xx0101t_d0f.png']
+    with open(staging / 'browse_fgs_a3f' / 'visit_01' / 'f2xx0101m_a3f.png', 'rb') as f:
+        assert f.read(8) == b'\x89PNG\r\n\x1a\n'
+    assert len(errors) == 1
+    assert errors[0].startswith('Cannot plot') and 'v0xx0103t_c2f.fits' in errors[0]
+
+    errors.clear()
+    assert prepare_module.generate_plot_browse_products(6258, '01', FakeLogger()) == 0
+    assert len(errors) == 1
+
+
+def test_prepare_browse_products_plots_and_labels_fgs(tmp_path, monkeypatch):
+    # hst-prepare-browse files an FGS science file and plots it; hst-label-products
+    # labels the plot, and the data product's label refers to it.
+    _use_tmp_staging(tmp_path, monkeypatch)
+    download_dir = tmp_path / 'hst_06258' / 'visit_01' / 'mastDownload' / 'HST'
+    _write_fgs_fits(str(download_dir / 'f2xx0101m' / 'f2xx0101m_a1f.fits'))
+
+    prepare_module.prepare_browse_products(6258, '01')
+    staging = tmp_path / 'hst_06258'
+    fits_path = str(staging / 'data_fgs_a1f' / 'visit_01' / 'f2xx0101m_a1f.fits')
+    assert os.path.isfile(fits_path)
+
+    label_browse_collection_directory(str(staging / 'browse_fgs_a1f'), 6258)
+    assert sorted(os.listdir(staging / 'browse_fgs_a1f' / 'visit_01')) == [
+        'f2xx0101m_a1f.lblx', 'f2xx0101m_a1f.png'
+    ]
+    label = ET.parse(staging / 'browse_fgs_a1f' / 'visit_01' / 'f2xx0101m_a1f.lblx')
+    assert label.find('.//pds:encoding_standard_id', PDS4_NS).text == 'PNG'
+    basename_dict = _basename_dict(fits_path, 'FGS')
+    basename_dict['hst_dictionary']['hst_proposal_id'] = 6258
+    assert get_browse_lids(basename_dict) == [
+        'urn:nasa:pds:hst_06258:browse_fgs_a1f:f2xx0101m'
+    ]

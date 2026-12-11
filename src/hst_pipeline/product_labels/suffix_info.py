@@ -1577,12 +1577,15 @@ for key, info in SUFFIX_INFO.items():
 #     PICMAKER_BROWSE_OPTIONS. Each is named after its FITS file, e.g., "u2no0401t_c0m.jpg"
 #     for "u2no0401t_c0m.fits". These include the images of the imaging instruments and
 #     the NUV images of COS, e.g., its target acquisitions.
-#   - All other products, i.e., those of the non-imaging instruments (FGS, FOS, GHRS, HSP)
-#     and the spectra in MAST_SPECTRUM_BROWSE_SUFFIXES, use the previews MAST serves
-#     alongside the FITS files. Each is named <ipppssoot>_<suffix>.<ext>, where <suffix> is
-#     normally that of the FITS file it previews, and is archived under its MAST file
-#     name, unchanged. No other MAST preview of an instrument in PICMAKER_BROWSE_SUFFIXES
-#     is downloaded.
+#   - The FGS and HSP science products listed in PLOT_BROWSE_SUFFIXES, for which MAST
+#     serves no previews, get PNG plots made by the plotters in hst_pipeline.browse, e.g.,
+#     "f5br0101m_a3f.png" for "f5br0101m_a3f.fits".
+#   - All other products, i.e., those of FOS and GHRS and the spectra in
+#     MAST_SPECTRUM_BROWSE_SUFFIXES, use the previews MAST serves alongside the FITS
+#     files. Each is named <ipppssoot>_<suffix>.<ext>, where <suffix> is normally that of
+#     the FITS file it previews, and is archived under its MAST file name, unchanged. No
+#     other MAST preview of an instrument in PICMAKER_BROWSE_SUFFIXES is downloaded, nor
+#     any MAST preview of a product in PLOT_BROWSE_SUFFIXES.
 BROWSE_EXTENSIONS = ('jpg', 'jpeg', 'png')
 
 # The file extension of every PDS4 label the pipeline writes, and of its label templates
@@ -1650,6 +1653,16 @@ HST_DQ_SUFFIXES = {
 MAST_SPECTRUM_BROWSE_SUFFIXES = {
     'COS' : ('x1d', 'x1dsum', 'x1dsum1', 'x1dsum2', 'x1dsum3', 'x1dsum4'),
     'STIS': ('x1d', 'sx1'),
+}
+
+# The science products of FGS and HSP whose PNG plots are made by the plotters in
+# hst_pipeline.browse, given as {instrument_id: tuple of FITS suffixes}: FGS's
+# photomultiplier and star selector time series (browse.fgs_browse), and HSP's
+# one-dimensional photometry (browse.hsp_browse). HSP's data quality files (q0f-q3f) and
+# all other FGS and HSP files get no browse product.
+PLOT_BROWSE_SUFFIXES = {
+    'FGS': ('a1f', 'a2f', 'a3f'),
+    'HSP': ('c0f', 'c1f', 'c2f', 'c3f', 'd0f', 'd1f', 'd2f', 'd3f'),
 }
 
 ##########################################################################################
@@ -1790,12 +1803,15 @@ def is_accepted_browse_suffix(browse_suffix, instrument_id):
     """True if a MAST preview with this suffix is archived: it depicts a FITS product the
     pipeline archives, and that product is not an image. For an instrument with picmaker
     previews, i.e., one in PICMAKER_BROWSE_SUFFIXES, only the previews of the spectra in
-    MAST_SPECTRUM_BROWSE_SUFFIXES are archived.
+    MAST_SPECTRUM_BROWSE_SUFFIXES are archived. No MAST preview of a product in
+    PLOT_BROWSE_SUFFIXES is archived, since the pipeline plots it under the same name.
     """
 
     data_suffix = browse_data_suffix(browse_suffix, instrument_id)
     if instrument_id in PICMAKER_BROWSE_SUFFIXES:
         return data_suffix in MAST_SPECTRUM_BROWSE_SUFFIXES.get(instrument_id, ())
+    if data_suffix in PLOT_BROWSE_SUFFIXES.get(instrument_id, ()):
+        return False
     return data_suffix in ACCEPTED_SUFFIXES[instrument_id]
 
 def browse_collection_name(browse_suffix, instrument_id):
