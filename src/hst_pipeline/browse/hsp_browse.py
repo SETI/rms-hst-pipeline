@@ -1,11 +1,9 @@
 ##########################################################################################
 # browse/hsp_browse.py
 #
-# Plots the data of an HSP science file (c0f-c3f, d0f-d3f) against time, binned, as a PNG
-# browse product.
+# Plots the data of an HSP science file (c0f-c3f, d0f-d3f) against time, sample by
+# sample, as a PNG browse product.
 ##########################################################################################
-
-import math
 
 import numpy as np
 
@@ -22,15 +20,16 @@ HSP_BROWSE_DPI = 100
 # Width of the plotted line, in points.
 HSP_LINE_WIDTH = 1.2
 
-# The most points plotted. A longer series is binned, each bin holding the same number of
-# consecutive samples, so that there are at most this many; at HSP_BROWSE_DPI it is
-# about one point per pixel across the plot.
-HSP_MAX_POINTS = 1000
+# The smallest range of the y-axis, as a fraction of the largest absolute value plotted.
+# A series that hardly varies, such as the c2f of v1jy0103t (program 05079), which is
+# -1114.181 counts/s but for float32 rounding, is drawn as the flat line it is, rather
+# than with its rounding magnified into spikes.
+HSP_MIN_RELATIVE_RANGE = 1.e-3
 
 # The units, in upper case, of raw data accumulated over each sample, such as the photon
-# counts of the d0f-d3f files. Binned, they are summed and divided by the bin's duration,
-# so they are plotted as a rate; any other unit, such as the counts/s of the c0f-c3f
-# files, is averaged.
+# counts of the d0f-d3f files. They are divided by the sample interval, so they are
+# plotted as a rate; any other unit, such as the counts/s of the c0f-c3f files, is
+# plotted as is.
 HSP_ACCUMULATED_UNITS = {'COUNTS', 'CT', 'DN'}
 
 # The unit names that BUNIT abbreviates, keyed by the abbreviation in upper case. A name
@@ -122,37 +121,42 @@ def is_accumulated_unit(bunit):
     return bunit.strip().upper() in HSP_ACCUMULATED_UNITS
 
 
-def bin_series(values, bin_size):
-    """Group a series into bins of consecutive samples, ignoring NaNs.
+def y_limits(values):
+    """The limits of the y-axis for a series, at least HSP_MIN_RELATIVE_RANGE wide.
 
-    Inputs:
-        values      a float array.
-        bin_size    the number of samples in each bin; the last bin holds the rest.
+    Input:
+        values      a float array, which may hold NaNs.
 
-    Returns:    a tuple (sums, counts) of arrays, one value per bin: the sum of the
-                finite values in the bin, and how many there are.
+    Returns:    a tuple (low, high) centered on the series' range, if that range is
+                narrower than HSP_MIN_RELATIVE_RANGE times the largest absolute value;
+                otherwise None, leaving the limits to matplotlib.
     """
 
-    nbins = math.ceil(values.size / bin_size)
-    padded = np.full(nbins * bin_size, np.nan)
-    padded[:values.size] = values
-    padded = padded.reshape(nbins, bin_size)
-    finite = np.isfinite(padded)
-    return (np.where(finite, padded, 0.).sum(axis=1), finite.sum(axis=1))
+    finite = values[np.isfinite(values)]
+    if finite.size == 0:
+        return None
+
+    (low, high) = (float(finite.min()), float(finite.max()))
+    span = HSP_MIN_RELATIVE_RANGE * max(abs(low), abs(high))
+    if span == 0. or high - low >= span:
+        return None
+
+    middle = (low + high) / 2.
+    return (middle - span / 2., middle + span / 2.)
 
 
 def hsp_browse(filepath, output_dir=None):
     """Plot the data of an HSP science file against time and save it as a PNG.
 
     Times are in seconds from the start, from the header (see sample_times()); a file
-    whose header gives no sample interval is plotted against sample index. A series
-    longer than HSP_MAX_POINTS is binned (see bin_series()), with the bin size in the
-    title, and each point is plotted at the mean time of its bin. Raw data accumulated
-    over each sample, in counts or DN (see is_accumulated_unit()), are summed in each bin
-    and divided by its duration, so they are plotted as a rate, e.g., in counts/s, even
-    when they are not binned; other data, such as calibrated count rates, are averaged.
-    The y-axis is labeled with the unit in BUNIT, spelled out by unit_label(). Bins
-    without finite values are left out, as gaps.
+    whose header gives no sample interval is plotted against sample index. Every sample
+    is plotted, none averaged. Raw data accumulated over each sample, in counts or DN
+    (see is_accumulated_unit()), are divided by the sample interval, so they are plotted
+    as a rate, e.g., in counts/s; other data, such as calibrated count rates, are
+    plotted as they are. The y-axis is labeled with the unit in BUNIT, spelled out by
+    unit_label(), and its values are written in full, never as an offset; it is at
+    least as wide as y_limits() gives. Samples that are not finite are left out, as
+    gaps.
 
     Input:
         filepath    the path of the FITS file, e.g., ".../v0qj0401t_c0f.fits", as a
@@ -184,38 +188,30 @@ def hsp_browse(filepath, output_dir=None):
         bunit = header.get('BUNIT', '').strip()
         (times, step) = sample_times(header, values.size)
 
-    bin_size = max(1, math.ceil(values.size / HSP_MAX_POINTS))
-    (sums, counts) = bin_series(values, bin_size)
-    with np.errstate(invalid='ignore', divide='ignore'):
-        if step is not None and is_accumulated_unit(bunit):
-            y = sums / (counts * step)
-            ylabel = f'Rate ({unit_label(bunit + "/S")})'
-        else:
-            y = sums / counts
-            ylabel = f'Value ({unit_label(bunit)})' if bunit else 'Value'
-    y[counts == 0] = np.nan
+    if step is not None and is_accumulated_unit(bunit):
+        y = values / step
+        ylabel = f'Rate ({unit_label(bunit + "/S")})'
+    else:
+        y = values
+        ylabel = f'Value ({unit_label(bunit)})' if bunit else 'Value'
 
     if times is None:
-        positions = np.arange(values.size, dtype='float64')
+        x = np.arange(values.size, dtype='float64')
         xlabel = 'Index'
     else:
-        positions = times
+        x = times
         xlabel = 'Time since start (s)'
-    (position_sums, _) = bin_series(positions, bin_size)
-    sizes = np.minimum(bin_size, values.size - np.arange(y.size) * bin_size)
-    x = position_sums / sizes       # the middle of each bin
-    xlim = (positions[0], max(positions[-1], positions[0] + (step or 1)))
-
-    title = fits_path.name
-    if bin_size > 1:
-        title += f'   ({bin_size}-sample bins'
-        title += f', {bin_size * step:.4g} s)' if step is not None else ')'
+    xlim = (x[0], max(x[-1], x[0] + (step or 1)))
 
     figure = Figure(figsize=HSP_BROWSE_FIGSIZE, dpi=HSP_BROWSE_DPI)
     axes = figure.add_subplot()
     axes.plot(x, y, linewidth=HSP_LINE_WIDTH)
     axes.set_xlim(*xlim)
-    axes.set_title(title)
+    ylim = y_limits(y)
+    if ylim is not None:
+        axes.set_ylim(*ylim)
+    axes.ticklabel_format(axis='y', useOffset=False)
+    axes.set_title(fits_path.name)
     axes.set_xlabel(xlabel)
     axes.set_ylabel(ylabel)
     axes.grid(True, alpha=0.3)

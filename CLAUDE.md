@@ -167,8 +167,10 @@ PNGs by `hst-prepare-browse` with the plotters in `browse/` (`fgs_browse` for th
 a1f-a3f time series, `hsp_browse` for the HSP c0f-c3f and d0f-d3f photometry;
 `suffix_info.PLOT_BROWSE_SUFFIXES`), in the parallel `browse_<inst>_<suffix>`
 collection; a file that can't be plotted is logged as an error and gets no plot. HSP
-data are plotted against time (`CTYPE1 = TIME`, `CD1_1` seconds per sample) in at most
-`HSP_MAX_POINTS` bins, raw counts and DN as a rate per second. The 20×20 HSP d0f area
+data are plotted against time (`CTYPE1 = TIME`, `CD1_1` seconds per sample), every
+sample unaveraged, raw counts and DN as a rate per second; a y-axis is never written as
+an offset and is at least `HSP_MIN_RELATIVE_RANGE` of its values wide, so a constant
+series is flat. The 20×20 HSP d0f area
 scans (74 files, in 14 programs) are images, which `hsp_browse` refuses.
 An HSP star-sky observation (all the 1-D HSP files) records star and sky at once with
 two detectors, yet its `EXPTIME` is twice the samples times `SAMPTIME` and its `EXPEND`

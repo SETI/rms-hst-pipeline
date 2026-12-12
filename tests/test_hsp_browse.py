@@ -11,12 +11,12 @@ from matplotlib.figure import Figure
 
 from hst_pipeline.browse import hsp_browse as hsp_browse_module
 from hst_pipeline.browse.hsp_browse import (HSP_LINE_WIDTH,
-                                            HSP_MAX_POINTS,
-                                            bin_series,
+                                            HSP_MIN_RELATIVE_RANGE,
                                             hsp_browse,
                                             is_accumulated_unit,
                                             sample_times,
-                                            unit_label)
+                                            unit_label,
+                                            y_limits)
 
 PNG_SIGNATURE = b'\x89PNG\r\n\x1a\n'
 
@@ -147,38 +147,38 @@ def test_is_accumulated_unit(bunit, accumulated):
     assert is_accumulated_unit(bunit) is accumulated
 
 
-def test_bin_series_ignores_nans_and_keeps_partial_bin():
-    values = np.array([1., 2., np.nan, 4., np.nan, np.nan, 7.])
-    (sums, counts) = bin_series(values, 3)
-    assert list(sums) == [3., 4., 7.]
-    assert list(counts) == [2, 1, 1]
-    (sums, counts) = bin_series(values[:2], 5)
-    assert list(sums) == [3.] and list(counts) == [2]
+def test_y_limits_widen_only_a_nearly_constant_series():
+    # -1114.181 but for float32 rounding (v1jy0103t_c2f): widened about its middle
+    values = np.array([-1114.18103, -1114.18096, np.nan])
+    (low, high) = y_limits(values)
+    assert high - low == pytest.approx(HSP_MIN_RELATIVE_RANGE * 1114.18103)
+    assert (low + high) / 2 == pytest.approx(-1114.180995)
+    # A series that varies enough, all zeros, or all NaNs: left to matplotlib
+    assert y_limits(np.array([1., 2.])) is None
+    assert y_limits(np.zeros(3)) is None
+    assert y_limits(np.full(3, np.nan)) is None
 
 
-def test_raw_counts_are_binned_into_a_rate_against_time(tmp_path, figures):
-    # 2500 samples of 1 count each, 0.05 s apart: binned 3 to a bin (834 bins, the last
-    # holding one sample), each a rate of 20 counts/s, plotted at the middle of its bin.
+def test_every_raw_count_is_plotted_as_a_rate_against_time(tmp_path, figures):
+    # 2500 samples of 1 count each, 0.05 s apart: each a rate of 20 counts/s, none
+    # averaged, at its own time
     count = 2500
     fits_path = _write_fits(tmp_path / 'v0qj0401t_d1f.fits',
                             np.ones(count, dtype='float32'), bunit='COUNTS', step=0.05)
     hsp_browse(fits_path)
 
     axes = figures[0].axes[0]
-    bin_size = -(-count // HSP_MAX_POINTS)
-    assert bin_size == 3
-    assert axes.get_title() == 'v0qj0401t_d1f.fits   (3-sample bins, 0.15 s)'
+    assert axes.get_title() == 'v0qj0401t_d1f.fits'
     assert axes.get_xlabel() == 'Time since start (s)'
     assert axes.get_ylabel() == 'Rate (counts/s)'
     x, y = axes.lines[0].get_data()
-    assert len(x) == 834
+    assert len(x) == count
     assert np.allclose(y, 20.)
-    assert np.allclose(x[:2], [0.05, 0.2])
-    assert np.isclose(x[-1], 2499 * 0.05)
+    assert np.allclose(x, np.arange(count) * 0.05)
     assert axes.get_xlim() == pytest.approx((0., 2499 * 0.05))
 
 
-def test_unbinned_raw_counts_are_still_a_rate(tmp_path, figures):
+def test_short_raw_counts_are_a_rate(tmp_path, figures):
     fits_path = _write_fits(tmp_path / 'v0qj0401t_d2f.fits',
                             np.array([1., 2., 3.], dtype='float32'), bunit='DN',
                             step=0.5)
@@ -191,34 +191,40 @@ def test_unbinned_raw_counts_are_still_a_rate(tmp_path, figures):
     assert list(y) == [2., 4., 6.]
 
 
-def test_rates_are_averaged_and_empty_bins_are_gaps(tmp_path, figures):
-    # 2000 samples binned 2 to a bin; the rate is averaged, not converted again, and a
-    # bin of fill values (NaN) is a gap.
-    values = np.repeat(np.arange(1000, dtype='float32'), 2)
+def test_rates_are_plotted_as_they_are_and_nans_are_gaps(tmp_path, figures):
+    values = np.arange(2000, dtype='float32')
     values[10:12] = np.nan
-    values[13] = np.nan
     fits_path = _write_fits(tmp_path / 'v0qj0401t_c1f.fits', values,
                             bunit='CT/S/ARCSEC**2', step=0.01)
     hsp_browse(fits_path)
     axes = figures[0].axes[0]
-    assert axes.get_title() == 'v0qj0401t_c1f.fits   (2-sample bins, 0.02 s)'
+    assert axes.get_title() == 'v0qj0401t_c1f.fits'
     assert axes.get_ylabel() == 'Value (counts/s/arcsec$^{2}$)'
     x, y = axes.lines[0].get_data()
-    assert len(y) == 1000
-    assert np.isnan(y[5])
-    assert y[6] == 6.
-    assert np.allclose(np.delete(y, 5), np.delete(np.arange(1000.), 5))
+    assert len(y) == 2000
+    assert np.isnan(y[10]) and np.isnan(y[11])
+    assert np.allclose(np.delete(y, [10, 11]), np.delete(np.arange(2000.), [10, 11]))
 
 
-def test_long_series_without_times_is_binned_against_index(tmp_path, figures):
+def test_series_without_times_is_plotted_against_index(tmp_path, figures):
     fits_path = _write_fits(tmp_path / 'v0qj0401t_c2f.fits',
                             np.arange(1500, dtype='float32'), bunit='COUNTS')
     hsp_browse(fits_path)
     axes = figures[0].axes[0]
-    # Without a sample interval, counts cannot become a rate; they are averaged
-    assert axes.get_title() == 'v0qj0401t_c2f.fits   (2-sample bins)'
+    # Without a sample interval, counts cannot become a rate
     assert axes.get_xlabel() == 'Index'
     assert axes.get_ylabel() == 'Value (counts)'
     x, y = axes.lines[0].get_data()
-    assert np.allclose(x[:2], [0.5, 2.5])
-    assert np.allclose(y[:2], [0.5, 2.5])
+    assert np.allclose(x[:2], [0., 1.])
+    assert np.allclose(y[:2], [0., 1.])
+
+
+def test_nearly_constant_series_is_flat_without_an_offset(tmp_path, figures):
+    values = np.full(24000, -1114.181, dtype='float32')
+    values[100] = -1114.1794
+    fits_path = _write_fits(tmp_path / 'v1jy0103t_c2f.fits', values, step=0.1)
+    hsp_browse(fits_path)
+    axes = figures[0].axes[0]
+    (low, high) = axes.get_ylim()
+    assert high - low == pytest.approx(HSP_MIN_RELATIVE_RANGE * 1114.181, rel=1e-3)
+    assert axes.yaxis.get_major_formatter().get_useOffset() is False
