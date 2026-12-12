@@ -96,9 +96,16 @@ class TestLabelCreationsWithDataDict:
 
         _, context_dir = create_col_dir_in_bundle(p_id, 'context', True)
         with open(f'{context_dir}/collection_context.csv') as f:
-            targets = [line.strip() for line in f if ':target:' in line]
-        assert targets == [f'S,{prefix}comet.73p_schwassmann-wachmann_3-b::1.0',
-                           f'S,{prefix}satellite.jupiter.io::1.0']
+            lines = [line.strip() for line in f]
+        targets = [line for line in lines if ':target:' in line]
+        assert targets == [f'S,{prefix}comet.73p_schwassmann-wachmann_3-b',
+                           f'S,{prefix}satellite.jupiter.io']
+
+        # Every member is secondary and listed by LID, with no VID
+        assert lines and all(line.startswith('S,urn:nasa:pds:context:')
+                             and '::' not in line for line in lines)
+        assert ('S,urn:nasa:pds:context:investigation:individual.hst_'
+                f'{int(p_id):05}') in lines
 
         with open(f'{context_dir}/collection_context.lblx') as f:
             assert '<records>5</records>' in f.read()

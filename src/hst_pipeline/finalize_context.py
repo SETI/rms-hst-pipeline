@@ -14,6 +14,9 @@ from hst_pipeline.hst_helper.general_utils import (create_collection_label,
                                                    get_mod_history_from_label)
 
 CSV_FILENAME = 'collection_context.csv'
+HOST_LID = 'urn:nasa:pds:context:instrument_host:spacecraft.hst'
+INSTRUMENT_LID_PREFIX = 'urn:nasa:pds:context:instrument:hst.'
+INVESTIGATION_LID_PREFIX = 'urn:nasa:pds:context:investigation:individual.hst_'
 COL_CTXT_LABEL = 'collection_context' + LABEL_SUFFIX
 COL_CTXT_LABEL_TEMPLATE = 'CONTEXT_COLLECTION_LABEL' + LABEL_SUFFIX
 INV_LABEL_TEMPLATE = 'INVESTIGATION_LABEL' + LABEL_SUFFIX
@@ -88,7 +91,9 @@ def finalize_hst_context_directory(proposal_id, data_dict, logger=None, testing=
 
 def create_context_collection_csv(proposal_id, context_dir, data_dict, logger=None):
     """With a given proposal id, path to context dir and data dictionary, create
-    context collection csv in the final bundle.
+    context collection csv in the final bundle. Each member is secondary and listed by
+    LID, with no VID: the instruments, the instrument host, the investigation, and the
+    targets.
 
     Inputs:
         proposal_id    a proposal id.
@@ -103,25 +108,14 @@ def create_context_collection_csv(proposal_id, context_dir, data_dict, logger=No
     # Set collection csv filename
     collection_context_csv = f'{context_dir}/{CSV_FILENAME}'
 
-     # TODO: need to determine the version id for each entry in the csv
-    collection_context_data = []
-    for inst in data_dict['inst_id_li']:
-        inst = inst.lower()
-        inst_lidvid = f'S,urn:nasa:pds:context:instrument:hst.{inst}::1.0'.split(',')
-        collection_context_data.append(inst_lidvid)
-
-    # get target identification
-    target_ids = data_dict['target_identifications']
-
-    csv_entries = [
-        'S,urn:nasa:pds:context:instrument_host:spacecraft.hst::1.0'.split(','),
-        ('S,urn:nasa:pds:context:investigation:individual.'
-         f'hst_{formatted_proposal_id}::1.0').split(',')
-    ]
-
-    for lid in get_target_lids(target_ids):
-        csv_entries.append(['S', f'{lid}::1.0'])
-    collection_context_data += csv_entries
+    # Every member is secondary, its primary collection being PDS's own context
+    # collection, even a target label written into this collection (see
+    # create_target_label), so it is listed by LID, which means its latest version
+    lids = [f'{INSTRUMENT_LID_PREFIX}{inst.lower()}' for inst in data_dict['inst_id_li']]
+    lids += [HOST_LID,
+             f'{INVESTIGATION_LID_PREFIX}{formatted_proposal_id}']
+    lids += get_target_lids(data_dict['target_identifications'])
+    collection_context_data = [['S', lid] for lid in lids]
 
     create_csv(collection_context_csv, collection_context_data, logger)
 

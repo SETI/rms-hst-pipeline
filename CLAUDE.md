@@ -252,7 +252,12 @@ lists each of them. For each of the program's instruments, every such `Product_D
 label and the documents its `file_name`s name are copied into the program's `document/`
 collection; file names don't matter, except that every handbook file's name has a dash,
 which is how stale copies are recognized. The LIDs of the copied labels are listed in
-`collection.csv` as secondary members (`S,<lid>`, no VID). Handbooks no longer selected
+`collection.csv` as secondary members (`S,<lid>`, no VID). Every member of the context collection
+(`collection_context.csv`) is likewise secondary and listed by LID alone, so it means the
+latest registered version: the instruments, the instrument host, the investigation, and
+the targets, even a target label written into `context/` for a target PDS hasn't
+registered (`create_target_label`), since its LID puts its primary collection in PDS's
+own `urn:nasa:pds:context`. Handbooks no longer selected
 are removed on the next finalize. The tests pass `handbooks_dir` explicitly, using
 `tests/utils.make_handbooks_dir()`. The bundle, data collection, and product labels refer
 to each instrument's two handbooks by LID (`hst_helper.HANDBOOK_LID`, e.g.,
