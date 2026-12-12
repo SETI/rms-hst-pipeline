@@ -1,13 +1,16 @@
 ##########################################################################################
 # tests/test_hst_dictionary_support.py
 #
-# Tests for fill_hst_dictionary, using small synthetic FITS headers, and for the plate
-# scale nilReason.
+# Tests for fill_hst_dictionary, using small synthetic FITS headers, for the plate scale
+# nilReason, and for the exposure time of HSP star-sky observations.
 ##########################################################################################
 
 from astropy.io import fits
+import numpy as np
 import pytest
 
+from hst_pipeline.product_labels.get_time_coordinates import (get_time_coordinates,
+                                                              hsp_exposure_time)
 from hst_pipeline.product_labels.hst_dictionary_support import fill_hst_dictionary
 from hst_pipeline.product_labels.suffix_info import plate_scale_nil_reason
 
@@ -49,3 +52,57 @@ def test_cos_filter_name(ref_keywords, spt_keywords, expected):
 ])
 def test_plate_scale_nil_reason(instrument_id, expected):
     assert plate_scale_nil_reason(instrument_id) == expected
+
+
+# v1le0103t (program 03373): 45312 samples of 0.01 s, but EXPTIME 906.24 s
+HSP_KEYWORDS = {'INSTRUME': 'HSP', 'APER_1': '1.0', 'SPEC_1': 'F750W',
+                'CONFIG': 'HSP/VIS/PMT', 'SAMPTIME': 0.009999999776483,
+                'EXPTIME': 906.2399902344, 'EXPSTART': 49272.26624484,
+                'EXPEND': 49272.27674092, 'DATE-OBS': '12/10/93', 'TIME-OBS': '06:23:23'}
+
+
+def _hsp_hdulist(shape, **keywords):
+    """Return an HDUList of an HSP file with a data array of the given shape."""
+    hdulist = fits.HDUList([fits.PrimaryHDU(np.zeros(shape, dtype='float32'))])
+    hdulist[0].header.update({**HSP_KEYWORDS, **keywords})
+    return hdulist
+
+
+@pytest.mark.parametrize('shape,keywords,expected', [
+    # A star-sky time series: EXPTIME is twice the samples times SAMPTIME
+    ((45312,), {}, 453.12),
+    # An area scan: EXPTIME is right
+    ((20, 20), {'SAMPTIME': 0.1, 'EXPTIME': 40.}, None),
+    # A time series whose EXPTIME is the samples times SAMPTIME
+    ((400,), {'SAMPTIME': 0.1, 'EXPTIME': 40.}, None),
+    # No SAMPTIME, or another instrument
+    ((45312,), {'SAMPTIME': 0.}, None),
+    ((45312,), {'INSTRUME': 'FOS'}, None),
+])
+def test_hsp_exposure_time(shape, keywords, expected):
+    duration = hsp_exposure_time(_hsp_hdulist(shape, **keywords)[0].header)
+    if expected is None:
+        assert duration is None
+    else:
+        assert duration == pytest.approx(expected)
+
+
+def test_hsp_exposure_duration_and_stop_time_are_halved():
+    hdulist = _hsp_hdulist((45312,))
+    hst_dictionary = fill_hst_dictionary(hdulist, hdulist, '/tmp/v1le0103t_d0f.fits')
+    assert hst_dictionary['exposure_duration'] == 453.12
+
+    (start, stop, is_actual) = get_time_coordinates(hdulist, hdulist,
+                                                    '/tmp/v1le0103t_d0f.fits')
+    assert (start, stop, is_actual) == ('1993-10-12T06:23:23Z',
+                                        '1993-10-12T06:30:57Z', True)
+
+
+def test_hsp_area_scan_exposure_is_unchanged():
+    hdulist = _hsp_hdulist((20, 20), SAMPTIME=0.1, EXPTIME=40.,
+                           EXPEND=49272.26624484 + 40. / 86400.)
+    hst_dictionary = fill_hst_dictionary(hdulist, hdulist, '/tmp/v1630101t_d0f.fits')
+    assert hst_dictionary['exposure_duration'] == 40.
+
+    (_, stop, _) = get_time_coordinates(hdulist, hdulist, '/tmp/v1630101t_d0f.fits')
+    assert stop == '1993-10-12T06:24:03Z'

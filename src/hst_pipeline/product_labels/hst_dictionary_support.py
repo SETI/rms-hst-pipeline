@@ -7,6 +7,8 @@ import os
 import astropy.io.fits as pyfits
 import pdslogger
 
+from hst_pipeline.product_labels.get_time_coordinates import hsp_exposure_time
+
 WFPC2_DETECTOR_IDS = {1: 'PC1', 2: 'WF2', 3: 'WF3', 4: 'WF4'}
 WFPC_DETECTOR_IDS  = {1: 'WF1', 2: 'WF2', 3: 'WF3', 4: 'WF4',
                       5: 'PC5', 6: 'PC6', 7: 'PC7', 8: 'PC8'}
@@ -537,6 +539,14 @@ def fill_hst_dictionary(ref_hdulist, spt_hdulist, filepath='', logger=None):
     if scidata:
         warn_if_missing = hst_proposal_id in {5167, 5837, 6025, 6029}
         exposure_duration = get_or_log(merged, 'EXPTIME', 0., warn=warn_if_missing)
+
+        # An HSP star-sky observation's EXPTIME is twice its duration
+        hsp_duration = hsp_exposure_time(header0)
+        if hsp_duration is not None:
+            logger.info(f'HSP EXPTIME {exposure_duration} halved to the samples '
+                        f'times SAMPTIME, {hsp_duration:.3f} s', filepath)
+            exposure_duration = hsp_duration
+
         exposure_duration = round(exposure_duration, 3)     # strip extraneous precision
         hst_dictionary['exposure_duration'] = exposure_duration
 

@@ -1,10 +1,49 @@
 ##########################################################################################
+# product_labels/get_time_coordinates.py
 ##########################################################################################
+
+import math
 
 import julian
 import pdslogger
 
 from astropy.io import fits as pyfits
+
+# An HSP star-sky observation records the star and the sky at the same time, with
+# separate detectors, yet its EXPTIME is twice its duration: twice the number of samples
+# times SAMPTIME, the time of each sample (HSP Data Handbook, section 41.3.4). Its EXPEND
+# is EXPSTART + EXPTIME, so it is late by the same amount. Consecutive exposures start
+# sooner than EXPTIME apart, and the calibrated rates are the raw counts divided by
+# SAMPTIME. The HSP area scans, which use one detector, have the correct EXPTIME.
+HSP_EXPTIME_FACTOR = 2
+
+
+def hsp_exposure_time(header):
+    """The duration of an HSP star-sky observation, whose EXPTIME is twice too long.
+
+    Input:
+        header          the primary FITS header (or a dictionary of its keywords) of a
+                        file of the observation.
+
+    Returns:            the number of samples times SAMPTIME, if the header is that of
+                        an HSP time series whose EXPTIME is HSP_EXPTIME_FACTOR times
+                        that; otherwise None.
+    """
+
+    if header.get('INSTRUME') != 'HSP' or header.get('NAXIS') != 1:
+        return None
+
+    samples = header.get('NAXIS1')
+    samptime = header.get('SAMPTIME')
+    exptime = header.get('EXPTIME')
+    if not samples or not samptime or not exptime:
+        return None
+
+    duration = samples * samptime
+    if not math.isclose(exptime, HSP_EXPTIME_FACTOR * duration, rel_tol=1.e-6):
+        return None
+
+    return duration
 
 
 def get_time_coordinates(ref_hdulist, spt_hdulist, filepath='', logger=None):
@@ -47,6 +86,11 @@ def get_time_coordinates(ref_hdulist, spt_hdulist, filepath='', logger=None):
     time_obs = get_from_header('TIME-OBS')
     exptime  = get_from_header('EXPTIME', 0.)
 
+    # An HSP star-sky observation's EXPTIME and EXPEND are too late; see above
+    hsp_duration = hsp_exposure_time(header0)
+    if hsp_duration is not None:
+        exptime = hsp_duration
+
     # Initial guess
     if date_obs and time_obs:
         if '/' in date_obs:
@@ -68,6 +112,8 @@ def get_time_coordinates(ref_hdulist, spt_hdulist, filepath='', logger=None):
     # Either EXPSTART or TEXPSTART should be available, same for EXPEND/TEXPEND
     expstart = get_from_header('EXPSTART') or get_from_header('TEXPSTART')
     expend   = get_from_header('EXPEND')   or get_from_header('TEXPEND')
+    if hsp_duration is not None and expstart:
+        expend = expstart + hsp_duration / 86400.
     if not expstart or not expend:
         if guess:
             logger.warn('Missing FITS keywords EXPSTART/EXPEND; '

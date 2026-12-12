@@ -166,7 +166,15 @@ passed). FGS and HSP science products, for which MAST has no previews, are plott
 PNGs by `hst-prepare-browse` with the plotters in `browse/` (`fgs_browse` for the FGS
 a1f-a3f time series, `hsp_browse` for the HSP c0f-c3f and d0f-d3f photometry;
 `suffix_info.PLOT_BROWSE_SUFFIXES`), in the parallel `browse_<inst>_<suffix>`
-collection; a file that can't be plotted is logged as an error and gets no plot. Other
+collection; a file that can't be plotted is logged as an error and gets no plot. HSP
+data are plotted against time (`CTYPE1 = TIME`, `CD1_1` seconds per sample) in at most
+`HSP_MAX_POINTS` bins, raw counts and DN as a rate per second. The 20×20 HSP d0f area
+scans (74 files, in 14 programs) are images, which `hsp_browse` refuses.
+An HSP star-sky observation (all the 1-D HSP files) records star and sky at once with
+two detectors, yet its `EXPTIME` is twice the samples times `SAMPTIME` and its `EXPEND`
+is that much late; its labels' `exposure_duration` and stop time use the samples times
+`SAMPTIME` instead (`get_time_coordinates.hsp_exposure_time`). The area scans' `EXPTIME`
+is right. Other
 non-image products, those of FOS and GHRS and the COS and STIS spectra
 (`MAST_SPECTRUM_BROWSE_SUFFIXES`), keep MAST's JPEG/PNG previews, filed under their MAST
 names; no other MAST preview is downloaded. This needs
