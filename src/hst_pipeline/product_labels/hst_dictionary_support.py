@@ -392,18 +392,20 @@ def fill_hst_dictionary(ref_hdulist, spt_hdulist, filepath='', logger=None):
                     detector_ids = ['FUVB']
                     logger.info('Note: COS/FUVA file not found', filepath)
 
-            # Otherwise, see if the second HDU is a table and "SEGMENT" is a column
+            # Otherwise, see if the second HDU is a table and "SEGMENT" is a column. A
+            # table without rows, such as the x1dsum of an exposure that recorded
+            # nothing (EXPFLAG = NO DATA), names no segment, so the primary header's
+            # SEGMENT is used instead, as it is for a table without that column.
             elif isinstance(ref_hdulist[1].data, pyfits.fitsrec.FITS_rec):
-                try:
-                    detector_ids = list(ref_hdulist[1].data['SEGMENT'])
-                    detector_ids.sort()
-                except KeyError:
+                if 'SEGMENT' in ref_hdulist[1].columns.names:
+                    detector_ids = sorted(ref_hdulist[1].data['SEGMENT'])
+                if not detector_ids:
                     if 'SEGMENT' in ref_hdulist[0].header:
                         detector_ids = [ref_hdulist[0].header['SEGMENT']]
                         if detector_ids == ['BOTH']:
                             detector_ids = ['FUVA', 'FUVB']
                     else:
-                        logger.error('COS/FUV table does not have a column "SEGMENT"',
+                        logger.error('COS/FUV table does not name its "SEGMENT"',
                                      filepath)
                         detector_ids = ['UNK']
 

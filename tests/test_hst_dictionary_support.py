@@ -2,7 +2,8 @@
 # tests/test_hst_dictionary_support.py
 #
 # Tests for fill_hst_dictionary, using small synthetic FITS headers, for the plate scale
-# nilReason, and for the exposure time of HSP star-sky observations.
+# nilReason, for the exposure time of HSP star-sky observations, and for the detectors of
+# COS/FUV spectra.
 ##########################################################################################
 
 from astropy.io import fits
@@ -106,3 +107,29 @@ def test_hsp_area_scan_exposure_is_unchanged():
 
     (_, stop, _) = get_time_coordinates(hdulist, hdulist, '/tmp/v1630101t_d0f.fits')
     assert stop == '1993-10-12T06:24:03Z'
+
+
+def _cos_fuv_hdulist(segments, header_segment):
+    """Return an HDUList of a COS/FUV spectrum whose table has one row per segment."""
+    primary = fits.PrimaryHDU()
+    primary.header.update({'INSTRUME': 'COS', 'DETECTOR': 'FUV', 'OPT_ELEM': 'G130M',
+                           'SEGMENT': header_segment})
+    column = fits.Column(name='SEGMENT', format='4A', array=np.array(segments, dtype='U4'))
+    return fits.HDUList([primary, fits.BinTableHDU.from_columns([column])])
+
+
+@pytest.mark.parametrize('segments,header_segment,expected', [
+    # The table's rows name the segments
+    (['FUVB', 'FUVA'], 'BOTH', ['FUVA', 'FUVB']),
+    (['FUVA'], 'FUVA', ['FUVA']),
+    # An exposure that recorded nothing (15848's le2o03010): no rows, so use the header
+    ([], 'FUVA', ['FUVA']),
+    ([], 'BOTH', ['FUVA', 'FUVB']),
+])
+def test_cos_fuv_detector_ids(tmp_path, segments, header_segment, expected):
+    filepath = str(tmp_path / 'le2o03010_x1dsum.fits')
+    hdulist = _cos_fuv_hdulist(segments, header_segment)
+    hdulist.writeto(filepath)
+    hst_dictionary = fill_hst_dictionary(hdulist, hdulist, filepath)
+    assert hst_dictionary['detector_ids'] == expected
+    assert hst_dictionary['targeted_detector_ids'] == expected
