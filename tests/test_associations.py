@@ -3,14 +3,17 @@
 #
 # Tests for reading ASN tables, for the prior suffixes that link each product to the
 # files it was made from, for the combined products that give an association's
-# metadata, for the chips of its ACS/WFC images, which come from its exposures, and for
-# the associated files and the exposures that a STIS association can lack.
+# metadata, for the chips of its ACS/WFC images and the segments of a COS/FUV spectrum
+# that names none, which come from its exposures, and for the associated files and the
+# exposures that a STIS association can lack.
 ##########################################################################################
 
 from astropy.io import fits
+import numpy as np
 
 from hst_pipeline.product_labels import association_observation_id
 from hst_pipeline.product_labels import fill_hst_dictionary
+from hst_pipeline.product_labels import needs_source_detector_ids
 from hst_pipeline.product_labels import association_product_dicts
 from hst_pipeline.product_labels import read_associations
 from hst_pipeline.product_labels import remove_empty_ipppssoots
@@ -134,6 +137,56 @@ def test_use_source_detector_ids(tmp_path):
         hst_dictionary = fill_hst_dictionary(spt, spt, drz)
         use_source_detector_ids(hst_dictionary, [full], spt)
         assert hst_dictionary['detector_ids'] == ['WFC1', 'WFC2']
+
+
+def _cos_fuv_file(path, segment=None, table_segments=None):
+    """Write a COS/FUV file: a rawtag with no table, or a spectrum whose table has one
+    row per segment in table_segments. segment, if given, is the header's SEGMENT."""
+    primary = fits.PrimaryHDU()
+    primary.header.update({'INSTRUME': 'COS', 'DETECTOR': 'FUV', 'OPT_ELEM': 'G130M'})
+    if segment:
+        primary.header['SEGMENT'] = segment
+    hdus = [primary]
+    if table_segments is not None:
+        column = fits.Column(name='SEGMENT', format='4A',
+                             array=np.array(table_segments, dtype='U4'))
+        hdus.append(fits.BinTableHDU.from_columns([column]))
+    else:
+        hdus.append(fits.ImageHDU())
+    fits.HDUList(hdus).writeto(path)
+    return str(path)
+
+
+def test_cos_fuv_spectrum_naming_no_segment_takes_its_exposures(tmp_path):
+    # ledm06010 (16211): its exposures recorded nothing, so its x1dsum's table has no
+    # rows, and its header has no SEGMENT
+    x1dsum = _cos_fuv_file(tmp_path / 'ledm06010_x1dsum.fits', table_segments=[])
+    rawtag_a = _cos_fuv_file(tmp_path / 'ledm06mnq_rawtag_a.fits', segment='FUVA')
+    _cos_fuv_file(tmp_path / 'ledm06mnq_rawtag_b.fits', segment='FUVB')
+    with fits.open(x1dsum) as hdulist:
+        hst_dictionary = fill_hst_dictionary(hdulist, hdulist, x1dsum)
+        assert hst_dictionary['detector_ids'] == ['UNK']
+        assert needs_source_detector_ids(hst_dictionary)
+
+        use_source_detector_ids(hst_dictionary, [rawtag_a], hdulist)
+        assert hst_dictionary['detector_ids'] == ['FUVA', 'FUVB']
+        assert hst_dictionary['targeted_detector_ids'] == ['FUVA', 'FUVB']
+        assert 'detector_id_vs_extver' not in hst_dictionary
+
+
+def test_needs_source_detector_ids():
+    def needs(instrument_id, channel_id, detector_ids):
+        return needs_source_detector_ids({'instrument_id': instrument_id,
+                                          'channel_id': channel_id,
+                                          'detector_ids': detector_ids})
+
+    assert needs('ACS', 'WFC', ['WFC1', 'WFC2'])
+    assert needs('WFC3', 'UVIS', ['UVIS1'])
+    assert needs('COS', 'FUV', ['UNK'])
+    assert needs('COS', 'FUV', [])
+    assert not needs('COS', 'FUV', ['FUVA'])
+    assert not needs('COS', 'NUV', ['NUV'])
+    assert not needs('ACS', 'HRC', ['HRC'])
 
 
 def test_stis_association_lacks_x1d_and_x2d():

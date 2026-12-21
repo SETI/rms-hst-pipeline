@@ -767,10 +767,10 @@ def label_hst_fits_filepaths(filepaths, root='', *,
                                     ref_hdulist[0].header.get('ASN_ID', ''),
                                     ipppssoot_dict['associates'])
 
-            # A combined ACS/WFC or WFC3/UVIS image has CCDCHIP = -999, so take its
-            # chips from the exposures it combines
-            if (hst_dictionary['instrument_id'],
-                    hst_dictionary['channel_id']) in CCDCHIP_CHANNELS:
+            # A combined ACS/WFC or WFC3/UVIS image has CCDCHIP = -999, and a COS/FUV
+            # spectrum combining exposures that recorded nothing may name no segment,
+            # so take their detectors from the exposures they combine
+            if needs_source_detector_ids(hst_dictionary):
                 fullpaths = [d['fullpath'] for d in ipppssoot_dict['reference_dicts']]
                 use_source_detector_ids(hst_dictionary, fullpaths, spt_hdulist)
 
@@ -1345,16 +1345,37 @@ def association_observation_id(rootname, asn_id, associates):
         return asn_id.lower()
     return rootname
 
-def use_source_detector_ids(hst_dictionary, fullpaths, spt_hdulist):
-    """Replace the detector IDs of a combined ACS/WFC or WFC3/UVIS image with those of
-    the exposures it combines.
+def needs_source_detector_ids(hst_dictionary):
+    """True if an association's detector IDs must come from the exposures it combines.
 
-    The combined image's HDUs have CCDCHIP = -999, which fill_hst_dictionary takes to
-    mean both chips, and which maps each such HDU to no detector. Those HDUs are removed
-    from "detector_id_vs_extver", so that they take the exposures' detector IDs.
+    These are a combined ACS/WFC or WFC3/UVIS image, whose CCDCHIP is -999, and a
+    COS/FUV spectrum that names no segment: one combining exposures that recorded
+    nothing (EXPFLAG = NO DATA), whose table has no rows and whose header may lack
+    SEGMENT (e.g., 16211's ledm06010).
+
+    Input:
+        hst_dictionary  the HST dictionary of the association's combined product.
+
+    Returns:    True if use_source_detector_ids should replace its detector IDs.
+    """
+    channel = (hst_dictionary['instrument_id'], hst_dictionary['channel_id'])
+    if channel in CCDCHIP_CHANNELS:
+        return True
+    return (channel == ('COS', 'FUV')
+            and not set(hst_dictionary.get('detector_ids', [])) - {'UNK'})
+
+def use_source_detector_ids(hst_dictionary, fullpaths, spt_hdulist):
+    """Replace the detector IDs of a combined product with those of the exposures it
+    combines.
+
+    A combined ACS/WFC or WFC3/UVIS image's HDUs have CCDCHIP = -999, which
+    fill_hst_dictionary takes to mean both chips, and which maps each such HDU to no
+    detector. Those HDUs are removed from "detector_id_vs_extver", so that they take the
+    exposures' detector IDs. A COS/FUV spectrum's targeted detectors are its detectors,
+    so they are replaced too.
 
     Inputs:
-        hst_dictionary  the HST dictionary of the combined image, updated in place.
+        hst_dictionary  the HST dictionary of the combined product, updated in place.
         fullpaths       paths to the exposures' reference files, e.g., raw files.
         spt_hdulist     HDU list of the association's SPT file.
     """
@@ -1368,9 +1389,12 @@ def use_source_detector_ids(hst_dictionary, fullpaths, spt_hdulist):
     detector_ids = sorted(detector_ids - {'UNK'})
     if detector_ids:
         hst_dictionary['detector_ids'] = detector_ids
-        hst_dictionary['detector_id_vs_extver'] = {
-            extver: detector_id for (extver, detector_id)
-            in hst_dictionary.get('detector_id_vs_extver', {}).items() if detector_id}
+        if 'detector_id_vs_extver' in hst_dictionary:
+            hst_dictionary['detector_id_vs_extver'] = {
+                extver: detector_id for (extver, detector_id)
+                in hst_dictionary['detector_id_vs_extver'].items() if detector_id}
+        if hst_dictionary['instrument_id'] == 'COS':
+            hst_dictionary['targeted_detector_ids'] = detector_ids
 
 def association_product_dicts(ipppssoot_dict):
     """Return the basename dicts of an association's own combined products, whose

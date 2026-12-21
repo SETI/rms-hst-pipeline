@@ -285,7 +285,8 @@ own asn, jif, jit, spt, and trl files. Two exceptions: when `ROOTNAME` names an 
 `CCDCHIP` is -999, takes its chips from the exposures. A COS/FUV spectrum's detectors
 are the segments its table's rows name; an exposure that recorded nothing (`EXPFLAG = NO
 DATA`, e.g., 15848's le2o03010) has a table without rows, so its primary header's
-`SEGMENT` names them instead.
+`SEGMENT` names them instead, or, if it has none (16211's ledm06010), the exposures it
+combines (`product_labels.needs_source_detector_ids`).
 
 Under `HST_BUNDLES` only the program directory has a suffix:
 `<HST_BUNDLES>/hst_<nnnnn>-deliverable/` holds the manifests and `validation-report.txt`,

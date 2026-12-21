@@ -395,17 +395,24 @@ def fill_hst_dictionary(ref_hdulist, spt_hdulist, filepath='', logger=None):
             # Otherwise, see if the second HDU is a table and "SEGMENT" is a column. A
             # table without rows, such as the x1dsum of an exposure that recorded
             # nothing (EXPFLAG = NO DATA), names no segment, so the primary header's
-            # SEGMENT is used instead, as it is for a table without that column.
+            # SEGMENT is used instead, as it is for a table without that column. If
+            # that is missing too, an association takes the segments of its exposures
+            # (product_labels.needs_source_detector_ids).
             elif isinstance(ref_hdulist[1].data, pyfits.fitsrec.FITS_rec):
-                if 'SEGMENT' in ref_hdulist[1].columns.names:
+                columns = ref_hdulist[1].columns.names
+                if 'SEGMENT' in columns:
                     detector_ids = sorted(ref_hdulist[1].data['SEGMENT'])
                 if not detector_ids:
                     if 'SEGMENT' in ref_hdulist[0].header:
                         detector_ids = [ref_hdulist[0].header['SEGMENT']]
                         if detector_ids == ['BOTH']:
                             detector_ids = ['FUVA', 'FUVB']
+                    elif 'SEGMENT' in columns:
+                        logger.info('COS/FUV table has no rows and no SEGMENT',
+                                    filepath)
+                        detector_ids = ['UNK']
                     else:
-                        logger.error('COS/FUV table does not name its "SEGMENT"',
+                        logger.error('COS/FUV table does not have a column "SEGMENT"',
                                      filepath)
                         detector_ids = ['UNK']
 
