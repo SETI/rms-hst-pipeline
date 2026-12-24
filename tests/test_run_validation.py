@@ -7,7 +7,9 @@
 ##########################################################################################
 
 import os
+import re
 import subprocess
+import xml.etree.ElementTree as ET
 
 import pdslogger
 import pytest
@@ -117,3 +119,34 @@ def test_run_validation_returns_errors(tmp_path, monkeypatch, report, validate_f
     monkeypatch.setattr(run_validation, 'create_manifest_files', lambda *args: None)
     monkeypatch.setattr(run_validation, 'run', fake_run)
     assert run_validation.run_validation(14609, pdslogger.NullLogger()) == expected
+
+
+def _validate_pdart_schemas():
+    script = os.path.join(os.path.dirname(run_validation.__file__), 'validate-pdart')
+    with open(script) as f:
+        text = f.read()
+    return script, re.findall(r'\$\{XMLDIR\}/([\w.]+)', text)
+
+
+def test_validate_pdart_schemas_ship_in_xml():
+    script, names = _validate_pdart_schemas()
+    assert names
+    xml_dir = os.path.join(os.path.dirname(script), 'xml')
+    for name in names:
+        assert os.path.isfile(os.path.join(xml_dir, name)), name
+
+
+def test_hst_schema_allows_one_gyro_and_nil_exposure_type():
+    # Since HST runs on one gyroscope (mid-2024), GYROMODE can be 1; a blank EXPFLAG makes
+    # exposure_type nil. HST dictionary 1.2.0.0 accepts both.
+    script, names = _validate_pdart_schemas()
+    (xsd,) = [name for name in names if name.startswith('PDS4_HST_') and
+              name.endswith('.xsd')]
+    root = ET.parse(os.path.join(os.path.dirname(script), 'xml', xsd)).getroot()
+    xs = '{http://www.w3.org/2001/XMLSchema}'
+
+    gyro = root.find(f'{xs}simpleType[@name="gyroscope_mode"]')
+    assert gyro.find(f'.//{xs}minInclusive').get('value') == '1'
+
+    exposure = root.find(f'.//{xs}element[@name="exposure_type"]')
+    assert exposure.get('nillable') == 'true'

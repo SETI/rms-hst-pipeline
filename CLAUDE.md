@@ -265,15 +265,16 @@ to each instrument's two handbooks by LID (`hst_helper.HANDBOOK_LID`, e.g.,
 pattern out, and finalizing warns if a handbook it names is missing from `HST_HANDBOOKS`.
 
 Labels use PDS4 Information Model 1.26.0.0 (`PDS4_PDS_1Q00`), the HST dictionary
-`PDS4_HST_1M00_1100` (its latest release), and the Display dictionary
-`PDS4_DISP_1Q00_1510`. A blank `EXPFLAG` (in the FGS dmf files of 04669, 05641, 06258,
-06272, and 06273) makes `exposure_type` nil with `nilReason="missing"`; a missing one is
-`INDETERMINATE`. That element isn't nillable in `PDS4_HST_1M00_1100`, so those labels
-fail validation until a revised HST dictionary makes it nillable. Likewise,
-`gyroscope_mode` is labeled as `GYROMODE` gives it, even 1 (e.g., 11497's 2008 WFPC2
-files), though `PDS4_HST_1M00_1100` requires at least 2; the dictionary is to be revised. The version appears in every template, in `hst_helper`
-(`INFORMATION_MODEL_VERSION` and the schema collection's `*_LIDVID`s), in `xml/`, and in
-`validate-pdart`; change them together. Reference types follow the product class:
+`PDS4_HST_1M00_1100`, and the Display dictionary `PDS4_DISP_1Q00_1510`, but are
+validated against HST dictionary `PDS4_HST_1M00_1200` (1.2.0.0, built on IM 1.22 like
+1.1.0.0), which `xml/` holds and `validate-pdart` names. It makes `exposure_type`
+nillable, so that a blank `EXPFLAG` (in the FGS dmf files of 04669, 05641, 06258, 06272,
+and 06273) can make it nil with `nilReason="missing"` (a missing one is
+`INDETERMINATE`), and it allows a `gyroscope_mode` of 1, since `GYROMODE` is labeled as
+given (11497's 2008 WFPC2 files, and most programs since HST went to one gyroscope in
+mid-2024); 1.1.0.0 accepts neither. The version appears in every template, in
+`hst_helper` (`INFORMATION_MODEL_VERSION` and the schema collection's `*_LIDVID`s), in
+`xml/`, and in `validate-pdart`; change them together. Reference types follow the product class:
 `Product_Ancillary` labels use `ancillary_to_*`, and observational products refer to
 ancillary ones with `data_to_ancillary_data` and to partially processed ones with
 `data_to_partially_processed_product` (`DATA_REF_TYPES` in `PRODUCT_LABEL.lblx`).

@@ -170,10 +170,12 @@ PRIMARY_RES_DICT = defaultdict(dict)
 RECORDS_DICT = defaultdict(dict)
 
 # The schemas the labels use: PDS4 Information Model 1.26.0.0 (1Q00), the HST dictionary
-# 1.1.0.0 (1M00_1100, the latest, built on IM 1.22), and the Display dictionary 1.5.1.0
+# 1.1.0.0 (1M00_1100, built on IM 1.22), and the Display dictionary 1.5.1.0
 # (1Q00_1510). They are the schema collection's secondary members, by the LIDVIDs of
 # their labels in the PDS system bundle. The HST and Display schemas also ship in xml/,
-# for validate-pdart, and the templates name them; change all of these together.
+# for validate-pdart, and the templates name them; change all of these together. For
+# now, xml/ holds HST dictionary 1.2.0.0 (1M00_1200), which allows a gyroscope_mode of 1
+# and a nil exposure_type, and validate-pdart validates against it.
 INFORMATION_MODEL_VERSION = '1.26.0.0'
 PDS4_SHORT_VERSION = '1Q00'
 HST_SHORT_VERSION = '1M00_1100'
