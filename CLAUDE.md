@@ -306,6 +306,9 @@ Target identification lives in the separate `rms-hst-targets` package (imported 
 `targets`). `target_support.py` is a thin adapter that keeps the old
 `hst_target_identifications()` contract over it, so the label-building code above it is
 unchanged. That adapter is the only place allowed to touch `targets` internals.
+It leaves out the alternate titles that aren't ASCII, since PDS4 requires an
+`alternate_designation` to be basic Latin; `rms-hst-targets` also spells such a name in
+ASCII (469705 ǂKá̦gára is also "469705 qcKagara").
 A target that can't be identified stops labeling: `hst-label-products` logs every
 failure in the visit, writes none of its labels, and exits with an error
 (`product_labels.UnidentifiedTargetError`), so the visit stays uncommitted and the program
@@ -316,7 +319,10 @@ identification copied from a previous label is used only if none of its targets 
 placeholder (`UNK` or an empty LID). A parallel exposure (`TARGNAME` `ANY`, e.g., the
 ACS/WFC images taken alongside HRC images of a KBO) whose target can't be identified
 takes the targets of an exposure in the same visit with the same `TARG_ID` and `MT_LV1_*`
-keywords (`product_labels.parallel_target_identifications`).
+keywords (`product_labels.parallel_target_identifications`). A wavelength calibration
+lamp exposure (`TARGNAME` `WAVE`, e.g., 17780's lfee01fgq), which observes no target,
+takes the targets of its visit's other exposures if they all have the same ones
+(`product_labels.calibration_target_identifications`).
 
 Every task's entry point opens its logger with `hst_helper.log_support.setup_task_logger`
 and closes it with `close_task_logger`. Besides the timestamped log, the logger appends

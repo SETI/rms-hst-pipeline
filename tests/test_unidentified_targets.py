@@ -169,6 +169,51 @@ def test_parallel_target_identifications():
     assert resolved == {'j9fw03020': [SILA]}
 
 
+@pytest.mark.parametrize('header,expected', [
+    ({'TARGNAME': 'WAVE', 'TARG_ID': ''}, True),
+    ({'TARGNAME': ' wave '}, True),
+    (KBO_HEADER, False),
+    (PARALLEL_HEADER, False),
+    ({}, False),
+])
+def test_is_calibration_target(header, expected):
+    assert product_labels.is_calibration_target(header) is expected
+
+
+def test_calibration_target_identifications():
+    # 17780's lfee01fgq, a COS wavelength calibration between exposures of 3I/ATLAS
+    key = product_labels.target_key(KBO_HEADER)
+    other = product_labels.target_key(dict(KBO_HEADER, TARG_ID='10514_4'))
+    failed = {'lfee01fgq': 'lfee01fgq_spt.fits', 'lfee01fsq': 'lfee01fsq_spt.fits'}
+    logger = pdslogger.NullLogger()
+
+    # The visit's exposures share their targets, even under different keys
+    resolved = product_labels.calibration_target_identifications(
+        failed, {key: [SILA], other: [SILA]}, logger)
+    assert resolved == {'lfee01fgq': [SILA], 'lfee01fsq': [SILA]}
+
+    # They differ, or there are none
+    assert product_labels.calibration_target_identifications(
+        failed, {key: [SILA], other: [JUPITER]}, logger) == {}
+    assert product_labels.calibration_target_identifications(failed, {}, logger) == {}
+
+
+def test_calibration_target_takes_identified_targets(tmp_path, monkeypatch):
+    # As in test_parallel_target_takes_identified_targets, for a calibration exposure
+    visit = _visit_copy(tmp_path)
+    monkeypatch.setattr(product_labels, 'is_calibration_target', lambda header: True)
+    monkeypatch.setattr(product_labels, 'calibration_target_identifications',
+                        lambda failed, identified, logger=None:
+                        {ipppssoot: [JUPITER] for ipppssoot in failed})
+    monkeypatch.setattr(product_labels, 'hst_target_identifications',
+                        _fail_identification)
+
+    label_hst_fits_directories([str(visit)], retrieval_date='2026-01-02')
+
+    raw_label = (visit / 'n4wl01xdq_raw.lblx').read_text()
+    assert '<name>Jupiter</name>' in raw_label
+
+
 def test_parallel_target_takes_identified_targets(tmp_path, monkeypatch):
     # The golden visit's one exposure stands in for both: the first identification fails
     # as for a parallel exposure, and resolves from the targets recorded for the same key

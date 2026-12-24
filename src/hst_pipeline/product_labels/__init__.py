@@ -740,6 +740,7 @@ def label_hst_fits_filepaths(filepaths, root='', *,
     target_failures = []        # (spt file path, error message) for unidentified targets
     identified_by_key = {}      # target_key -> target identifications
     failed_parallels = {}       # ipppssoot -> (spt file path, target_key)
+    failed_calibrations = {}    # ipppssoot -> spt file path
     for ipppssoot, ipppssoot_dict in info_by_ipppssoot.items():
         reference_dict = ipppssoot_dict['reference_dict']
 
@@ -833,6 +834,9 @@ def label_hst_fits_filepaths(filepaths, root='', *,
                     failed_parallels[ipppssoot] = (spt_fullpath,
                                                    target_key(spt_hdulist[0].header))
                     logger.info(message, spt_fullpath)
+                elif is_calibration_target(spt_hdulist[0].header):
+                    failed_calibrations[ipppssoot] = spt_fullpath
+                    logger.info(message, spt_fullpath)
                 else:
                     logger.error(message, spt_fullpath)
             except Exception as e:
@@ -848,15 +852,21 @@ def label_hst_fits_filepaths(filepaths, root='', *,
         spt_hdulist.close()
 
     # A parallel exposure (TARGNAME "ANY") whose target is unknown takes the targets of
-    # an exposure of the same target and orbit
+    # an exposure of the same target and orbit, and a calibration lamp exposure (TARGNAME
+    # "WAVE") those of the visit, if all its other exposures share them
     resolved = parallel_target_identifications(failed_parallels, identified_by_key,
                                                logger)
+    resolved.update(calibration_target_identifications(failed_calibrations,
+                                                       identified_by_key, logger))
+    deferred_paths = {ipppssoot: path
+                      for (ipppssoot, (path, _)) in failed_parallels.items()}
+    deferred_paths.update(failed_calibrations)
     for (ipppssoot, target_ids) in resolved.items():
         info_by_ipppssoot[ipppssoot]['target_identifications'] = target_ids
-    resolved_paths = {failed_parallels[ipppssoot][0] for ipppssoot in resolved}
+    resolved_paths = {deferred_paths[ipppssoot] for ipppssoot in resolved}
     target_failures = [f for f in target_failures if f[0] not in resolved_paths]
     for (spt_fullpath, message) in target_failures:
-        if spt_fullpath in {path for (path, _) in failed_parallels.values()}:
+        if spt_fullpath in deferred_paths.values():
             logger.error(message, spt_fullpath)
 
     # A label must name its target, so write no label at all if any target is unknown
@@ -1212,6 +1222,57 @@ def parallel_target_identifications(failed_parallels, identified_by_key, logger=
         resolved[ipppssoot] = identified_by_key[key]
         logger.info(f'Parallel exposure takes the targets of TARG_ID {key[0]}: '
                     + str([rec[0] for rec in resolved[ipppssoot]]), spt_fullpath)
+    return resolved
+
+# TARGNAME of an internal calibration exposure, such as a COS wavelength calibration lamp
+# exposure taken apart from its science exposures (17780's lfee01fgq), which observes no
+# target; its TARG_ID is blank and its RA and Dec are zero
+CALIBRATION_TARGNAMES = {'WAVE'}
+
+def is_calibration_target(spt_header):
+    """True if an SPT header describes an internal calibration exposure, such as a
+    wavelength calibration lamp exposure, which observes no target; its TARGNAME is
+    "WAVE".
+
+    Input:
+        spt_header      the SPT header, an astropy.io.fits.Header or a dictionary.
+
+    Returns:            True if the TARGNAME is one of CALIBRATION_TARGNAMES.
+    """
+    return str(spt_header.get('TARGNAME', '')).strip().upper() in CALIBRATION_TARGNAMES
+
+def calibration_target_identifications(failed_calibrations, identified_by_key,
+                                       logger=None):
+    """Identify the targets of internal calibration exposures (see
+    is_calibration_target) as those of the other exposures in the visit, if they all have
+    the same targets. A wavelength calibration taken between the exposures of a target
+    belongs to that target's observation.
+
+    Input:
+        failed_calibrations a dictionary ipppssoot -> SPT file path of the calibration
+                            exposures whose targets could not be identified.
+        identified_by_key   a dictionary target_key -> list of Target_Identification
+                            tuples of the exposures whose targets were identified.
+        logger              pdslogger to use; None for default EasyLogger.
+
+    Returns:                a dictionary ipppssoot -> list of Target_Identification
+                            tuples, for the calibration exposures resolved this way;
+                            empty if the visit's other exposures have different targets
+                            or none.
+    """
+    logger = logger or pdslogger.EasyLogger()
+    target_ids_by_lids = {}
+    for target_ids in identified_by_key.values():
+        target_ids_by_lids.setdefault(tuple(rec[4] for rec in target_ids), target_ids)
+    if len(target_ids_by_lids) != 1:
+        return {}
+
+    (target_ids,) = target_ids_by_lids.values()
+    resolved = {}
+    for (ipppssoot, spt_fullpath) in failed_calibrations.items():
+        resolved[ipppssoot] = target_ids
+        logger.info('Calibration exposure takes the targets of its visit: '
+                    + str([rec[0] for rec in target_ids]), spt_fullpath)
     return resolved
 
 class UnidentifiedTargetError(ValueError):
