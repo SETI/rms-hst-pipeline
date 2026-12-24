@@ -428,7 +428,9 @@ def fill_hdu_dictionary(hdu, index, instrument_id, filepath, logger=None,
         for k in range(1, columns+1):
             suffix = str(k)
             name = header['TTYPE' + suffix]
-            tform = header['TFORM' + suffix]
+            # FITS requires uppercase, but some files differ (the GTI table of 17470's
+            # ofap20010_tag has TFORM1 = 'd')
+            tform = header['TFORM' + suffix].upper()
             try:
                 (field_length, data_type) = TFORM_INFO[tform[-1], xtension]
                 # Note: field_length will be zero here unless it can be inferred from the

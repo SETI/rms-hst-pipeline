@@ -221,3 +221,24 @@ def test_epc_units(tmp_path, unit, expected):
 def test_ampere_is_recognized_only_in_epc_files(tmp_path):
     # Elsewhere, "A" may mean Angstroms, so it still warns
     assert _epc_table(tmp_path / 'spt' / 'n9z702d2q_spt.fits', 'A') == (1, 'A')
+
+
+def test_lowercase_tform(tmp_path):
+    # The GTI table of 17470's ofap20010_tag gives TFORM1 = 'd'; FITS requires uppercase
+    table = fits.BinTableHDU.from_columns([
+        fits.Column(name='START', format='D', array=[1.0]),
+        fits.Column(name='STOP', format='D', array=[2.0]),
+    ], name='GTI')
+    path = tmp_path / 'ofap20010_tag.fits'
+    fits.HDUList([fits.PrimaryHDU(), table]).writeto(path)
+    content = path.read_bytes()
+    for k in (1, 2):
+        content = content.replace(f"TFORM{k}  = 'D       '".encode(),
+                                  f"TFORM{k}  = 'd       '".encode())
+    path.write_bytes(content)
+    with fits.open(path) as hdulist:
+        assert hdulist[1].header['TFORM1'] == 'd'
+        hdu_dict = fill_hdu_dictionary(hdulist[1], 1, 'STIS', str(path),
+                                       pdslogger.NullLogger())
+    assert hdu_dict['data']['data_types'] == ['IEEE754MSBDouble'] * 2
+    assert hdu_dict['data']['field_lengths'] == [8, 8]
