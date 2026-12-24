@@ -67,11 +67,14 @@ def _record_from_target(target):
 
     Returns:
         the (name, alt_designations, type, description, lid) tuple used throughout the
-        label-building code.
+        label-building code; alt_designations holds only the ASCII alternate titles.
     """
 
+    # PDS4 requires an alternate_designation to be basic Latin. rms-hst-targets also
+    # spells a name with other characters in ASCII (469705 ǂKá̦gára is also "469705
+    # qcKagara"), so the others are left out.
     return (target['title'],
-            list(target['alt_titles']),
+            [alt for alt in target['alt_titles'] if alt.isascii()],
             target['type_name'],
             list(target['description']),
             target['lid'])

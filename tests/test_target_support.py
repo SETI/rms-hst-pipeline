@@ -57,6 +57,16 @@ def test_returns_one_tuple_per_body(monkeypatch):
     assert [r[2] for r in records] == ['Planet', 'Satellite']
 
 
+def test_non_ascii_alternate_titles_are_left_out(monkeypatch):
+    # PDS4 requires basic Latin; rms-hst-targets also spells such names in ASCII
+    fake_targets(monkeypatch, [completed(title='469705 ǂKá̦gára',
+                                         alt_titles=['2005 EF298', 'ǂKá̦gára',
+                                                     '469705 qcKagara', 'qcKagara'])])
+    [record] = hst_target_identifications({}, 'x_spt.fits')
+    assert record[0] == '469705 ǂKá̦gára'
+    assert record[1] == ['2005 EF298', '469705 qcKagara', 'qcKagara']
+
+
 def test_description_is_passed_through(monkeypatch):
     fake_targets(monkeypatch, [completed(description=['line one', 'line two'])])
     assert hst_target_identifications({}, 'x_spt.fits')[0][3] == ['line one', 'line two']
