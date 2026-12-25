@@ -94,7 +94,8 @@ def test_backup_file(monkeypatch, tmp_path):
         called['move'] = (src, dst)
     monkeypatch.setattr(os, 'makedirs', fake_makedirs)
     monkeypatch.setattr(shutil, 'move', fake_move)
-    monkeypatch.setattr(fs_utils, 'get_program_dir_path', lambda pid, visit: str(tmp_path))
+    monkeypatch.setattr(fs_utils, 'get_program_dir_path',
+                        lambda pid, visit, root_dir='pipeline': str(tmp_path))
     now = '2022-01-01T00-00-00'
     monkeypatch.setattr(fs_utils.datetime, 'datetime', mock.Mock(now=lambda: mock.Mock(strftime=lambda fmt: now)))
     monkeypatch.setattr(fs_utils, 'get_formatted_proposal_id', lambda pid: str(pid).zfill(5))

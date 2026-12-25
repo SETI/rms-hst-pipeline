@@ -150,3 +150,79 @@ def test_hst_schema_allows_one_gyro_and_nil_exposure_type():
 
     exposure = root.find(f'.//{xs}element[@name="exposure_type"]')
     assert exposure.get('nillable') == 'true'
+
+
+# A stand-in for the PDS4 validate tool: it writes the report named by -r as
+# $FAKE_REPORT_LINES says, then exits with $FAKE_STATUS
+FAKE_VALIDATE = r'''#!/bin/bash
+[ "$1" = --version ] && exit 0
+while [ $# -gt 0 ]; do
+    [ "$1" = -r ] && report="$2"
+    shift
+done
+printf '%b' "$FAKE_REPORT_LINES" > "$report"
+exit $FAKE_STATUS
+'''
+
+
+@pytest.mark.parametrize('lines,status,valid,complete', [
+    ('  PASS: file:a.lblx\n\nSummary:\n\nEnd of Report\n\n', 0, True, True),
+    ('  FAIL: file:a.lblx\n\nSummary:\n\nEnd of Report\n', 1, False, True),
+    ('  PASS: file:a.lblx\n  PASS: file:b.lblx\n', 143, False, False),   # killed
+])
+def test_validate_pdart_keeps_only_a_finished_report(tmp_path, lines, status, valid,
+                                                     complete):
+    bin_dir = tmp_path / 'bin'
+    bin_dir.mkdir()
+    (bin_dir / 'validate').write_text(FAKE_VALIDATE)
+    (bin_dir / 'validate').chmod(0o755)
+    env = dict(os.environ, PATH=f'{bin_dir}:{os.environ["PATH"]}',
+               FAKE_REPORT_LINES=lines, FAKE_STATUS=str(status))
+    script, _ = _validate_pdart_schemas()
+
+    report = tmp_path / run_validation.REPORT_FNAME
+    report.write_text('a previous report')
+    proc = subprocess.run([script, str(tmp_path / 'bundle'), str(tmp_path),
+                           str(tmp_path), str(tmp_path / 'context.json')],
+                          env=env, capture_output=True, text=True)
+
+    assert (proc.returncode == 0) == valid
+    partial = tmp_path / (run_validation.REPORT_FNAME + '.part')
+    if complete:
+        assert report.read_text() == lines.replace('\\n', '\n')
+        assert not partial.exists()
+    else:
+        assert 'did not finish' in proc.stderr
+        assert report.read_text() == 'a previous report'    # not replaced
+        assert partial.exists()
+
+
+def test_backup_validation_report(tmp_path, monkeypatch):
+    monkeypatch.setitem(fs_utils.__dict__, 'HST_DIR', {'bundles': str(tmp_path)})
+    program_dir = tmp_path / 'hst_07885-deliverable'
+
+    assert not run_validation.backup_validation_report(7885)
+
+    _write(program_dir / run_validation.REPORT_FNAME, b'old report')
+    assert run_validation.backup_validation_report(7885)
+    assert not (program_dir / run_validation.REPORT_FNAME).exists()
+    (backup,) = (program_dir / 'backups').iterdir()
+    assert re.fullmatch(r'validation-report-' + fs_utils.BACKUP_TIME_PATTERN + r'\.txt',
+                        backup.name)
+    assert backup.read_bytes() == b'old report'
+
+
+def test_finalize_backs_up_the_report_first(monkeypatch):
+    from hst_pipeline import finalize_hst_bundle as fhb
+
+    calls = []
+    for name in ('backup_validation_report', 'get_general_label_data',
+                 'finalize_hst_document_directory', 'finalize_hst_schema_directory',
+                 'finalize_hst_context_directory',
+                 'organize_files_from_staging_to_bundles', 'finalize_hst_data_directory',
+                 'label_hst_bundle', 'create_target_label', 'run_validation'):
+        monkeypatch.setattr(fhb, name,
+                            lambda *args, name=name: calls.append(name) or 0)
+    fhb.finalize_hst_bundle(7885)
+    assert calls[0] == 'backup_validation_report'
+    assert calls[-1] == 'run_validation'

@@ -335,8 +335,14 @@ what someone should look at, and log routine repairs at INFO. `run_validation` l
 message in validate's report, except that `warning.product_not_registered` goes to INFO.
 
 `run_validation.py` shells out to `validate-pdart`, which needs the PDS4 `validate` tool on
-`PATH` and reads schemas from the package's own `xml/` directory. That tool exits 0 even
-on failure, hence the `FAIL` grep in the wrapper. `run_validation` returns the number of
+`PATH` and reads schemas from the package's own `xml/` directory. That tool's exit status
+doesn't say whether the bundle passed (5.0 exits 1 both for failures and when it doesn't
+finish), hence the `FAIL` grep in the wrapper. A `validation-report.txt` means the bundle
+was validated, so it's always complete: validate writes `validation-report.txt.part`,
+which the wrapper renames only if it ends with `End of Report`, and finalizing first
+moves the previous report to the deliverable directory's `backups/`
+(`run_validation.backup_validation_report`), so a finalize that doesn't finish leaves no
+report and is redone. `run_validation` returns the number of
 errors in the report (at least 1 if the wrapper failed), and `hst-finalize-bundle` exits
 with status 1 when it isn't 0, leaving the bundle in place and still removing its task
 from the queue.

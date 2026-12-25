@@ -7,7 +7,8 @@ import pdslogger
 import re
 from subprocess import run
 
-from hst_pipeline.hst_helper.fs_utils import (get_context_products_path,
+from hst_pipeline.hst_helper.fs_utils import (backup_file,
+                                              get_context_products_path,
                                               get_deliverable_path,
                                               get_program_dir_path,
                                               get_formatted_proposal_id,
@@ -80,6 +81,27 @@ def run_validation(proposal_id, logger=None):
         pass
 
     return max(errors, int(validation_failed))
+
+def backup_validation_report(proposal_id, logger=None):
+    """Move a program's validation report, if it has one, to the backups/ directory of
+    its <HST_BUNDLES>/hst_<nnnnn>-deliverable/ directory. Finalizing calls this first, so
+    that a finalize that doesn't finish leaves no report beside a partly rebuilt bundle:
+    a validation report is there only once the bundle it describes has been validated.
+
+    Inputs:
+        proposal_id    a proposal id.
+        logger         pdslogger to use; None for default EasyLogger.
+
+    Returns:    True if a report was moved.
+    """
+    logger = logger or pdslogger.EasyLogger()
+    program_dir = get_program_dir_path(proposal_id, None, root_dir='bundles')
+    report_path = f'{program_dir}/{REPORT_FNAME}'
+    if not os.path.exists(report_path):
+        return False
+    backup_file(proposal_id, None, report_path, root_dir='bundles')
+    logger.info('Previous validation report moved to backups', report_path)
+    return True
 
 def log_validation_report(report_path, logger):
     """Log each message of a validation report at its own level, with the product it

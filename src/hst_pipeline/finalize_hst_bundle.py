@@ -4,6 +4,7 @@
 # finalize_hst_bundle is the main function called in finalize_hst_bundle pipeline task
 # script. It will do these actions:
 #
+# - Move the previous validation report to backups/.
 # - Create documents/schema/context/kernel directories.
 # - Move new files into the proper directories under
 #   <HST_BUNDLES>/hst_<nnnnn>-deliverable/hst_<nnnnn>/.
@@ -28,18 +29,19 @@ from hst_pipeline.hst_helper.general_utils import (date_time_to_date,
 from hst_pipeline.label_bundle import label_hst_bundle
 from hst_pipeline.organize_files import organize_files_from_staging_to_bundles
 from hst_pipeline.product_labels.suffix_info import INSTRUMENT_NAMES
-from hst_pipeline.run_validation import run_validation
+from hst_pipeline.run_validation import backup_validation_report, run_validation
 
 
 def finalize_hst_bundle(proposal_id, logger=None):
     """With a given proposal id, finalize hst bundle.
 
-    1. Create documents/schema/context/kernel directories.
-    2. TODO: Move existing/superseded files based on PDS4-VERSIONING.txt.
-    3. Move new files into the proper directories under
+    1. Move the previous validation report to backups/.
+    2. Create documents/schema/context/kernel directories.
+    3. TODO: Move existing/superseded files based on PDS4-VERSIONING.txt.
+    4. Move new files into the proper directories under
        <HST_BUNDLES>/hst_<nnnnn>-deliverable/hst_<nnnnn>/.
-    4. Create the new collection.csv and bundle.lblx files
-    5. Run the validator.
+    5. Create the new collection.csv and bundle.lblx files
+    6. Run the validator.
 
     Inputs:
         proposal_id    a proposal id.
@@ -56,6 +58,8 @@ def finalize_hst_bundle(proposal_id, logger=None):
         logger.exception(ValueError)
         raise ValueError(f'Proposal id: {proposal_id} is not valid.')
 
+    # The previous validation report no longer describes the bundle
+    backup_validation_report(proposal_id, logger)
     # Get the general label data used in document/schema/context/bundle labels
     data_dict = get_general_label_data(proposal_id, logger)
     # Generate the final document directory

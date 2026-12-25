@@ -26,6 +26,11 @@ REPORT_DIR=$3
 # Extra, not-yet-registered context products (written by create_target_label.py)
 CONTEXT_PRODUCTS_JSON=$4
 REPORT_FILEPATH="${REPORT_DIR}"/validation-report.txt
+# validate writes its report as it goes, so a run that is killed leaves a partial report.
+# It writes this file instead, which becomes the report only once validate has finished:
+# a validation-report.txt is always complete.
+PARTIAL_FILEPATH="${REPORT_FILEPATH}".part
+rm -f "${PARTIAL_FILEPATH}"
 
 # NOTE: the -D is temporary until we have a tool to remove NaNs from
 # data.
@@ -37,21 +42,31 @@ validate "${BUNDLE_DIR}" -M "${MANIFEST_DIR}"/checksum.manifest.txt -R pds4.bund
     -e lblx -D \
     --add-context-products "${CONTEXT_PRODUCTS_JSON}" \
     -S ${SCHEMATRONS} -x ${SCHEMAS} \
-    -r "${REPORT_FILEPATH}"
+    -r "${PARTIAL_FILEPATH}"
+STATUS=$?
 
 echo validate "${BUNDLE_DIR}" -M "${MANIFEST_DIR}"/checksum.manifest.txt -R pds4.bundle \
     -e lblx -D \
     --add-context-products "${CONTEXT_PRODUCTS_JSON}" \
     -S ${SCHEMATRONS} -x ${SCHEMAS} \
-    -r "${REPORT_FILEPATH}"
+    -r "${PARTIAL_FILEPATH}"
 validate --version
-if [ ! -f "${REPORT_FILEPATH}" ]; then
+
+if [ ! -f "${PARTIAL_FILEPATH}" ]; then
     die A PDS4 validation report was not generated.
     exit 1
 fi
+# validate's exit status doesn't tell a failed bundle from a run that didn't finish (5.0
+# exits 1 for both), but a finished report always ends with "End of Report"
+if [ "$(grep -v '^[[:space:]]*$' "${PARTIAL_FILEPATH}" | tail -n 1)" != "End of Report" ]; then
+    die validate did not finish \(exit status ${STATUS}\), so its report is incomplete: \
+        "${PARTIAL_FILEPATH}"
+    exit 1
+fi
+mv "${PARTIAL_FILEPATH}" "${REPORT_FILEPATH}" || exit 1
 
-# The validation tool returns a success error code even if the
-# validation fails, so we have to kludge around that.
+# The validation tool's exit status doesn't say whether the bundle passed, so the report
+# is read instead.
 if grep -q FAIL "${REPORT_FILEPATH}"; then
     die Validation contains failures.
     exit 1

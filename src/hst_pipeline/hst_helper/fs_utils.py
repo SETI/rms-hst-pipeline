@@ -193,7 +193,7 @@ def backup_time():
     """Return the current time in BACKUP_TIME_FORMAT."""
     return datetime.datetime.now().strftime(BACKUP_TIME_FORMAT)
 
-def backup_file(proposal_id, visit, filepath, now=None):
+def backup_file(proposal_id, visit, filepath, now=None, root_dir='pipeline'):
     """Rename and move a file to the /backups.
 
     Input:
@@ -202,8 +202,10 @@ def backup_file(proposal_id, visit, filepath, now=None):
         filepath       the current filepath to be renamed & moved.
         now            the time to append, as from backup_time(); None for the current
                        time. Files replaced together share one time.
+        root_dir       the root whose program (or visit) directory holds the backups/
+                       directory: 'pipeline' (default), 'staging', or 'bundles'.
     """
-    backups_dir = f'{get_program_dir_path(proposal_id, visit)}/backups'
+    backups_dir = f'{get_program_dir_path(proposal_id, visit, root_dir=root_dir)}/backups'
     now = now or backup_time()
     _, _, fname = filepath.rpartition('/')
     basename, _, ext = fname.partition('.')
