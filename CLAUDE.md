@@ -265,14 +265,13 @@ to each instrument's two handbooks by LID (`hst_helper.HANDBOOK_LID`, e.g.,
 pattern out, and finalizing warns if a handbook it names is missing from `HST_HANDBOOKS`.
 
 Labels use PDS4 Information Model 1.26.0.0 (`PDS4_PDS_1Q00`), the HST dictionary
-`PDS4_HST_1M00_1100`, and the Display dictionary `PDS4_DISP_1Q00_1510`, but are
-validated against HST dictionary `PDS4_HST_1M00_1200` (1.2.0.0, built on IM 1.22 like
-1.1.0.0), which `xml/` holds and `validate-pdart` names. It makes `exposure_type`
-nillable, so that a blank `EXPFLAG` (in the FGS dmf files of 04669, 05641, 06258, 06272,
-and 06273) can make it nil with `nilReason="missing"` (a missing one is
-`INDETERMINATE`), and it allows a `gyroscope_mode` of 1, since `GYROMODE` is labeled as
-given (11497's 2008 WFPC2 files, and most programs since HST went to one gyroscope in
-mid-2024); 1.1.0.0 accepts neither. The version appears in every template, in
+`PDS4_HST_1M00_1200` (1.2.0.0, its latest release, built on IM 1.22), and the Display
+dictionary `PDS4_DISP_1Q00_1510`. HST 1.2.0.0 makes `exposure_type` nillable, so that
+a blank `EXPFLAG` (in the FGS dmf files of 04669, 05641, 06258, 06272, and 06273) can
+make it nil with `nilReason="missing"` (a missing one is `INDETERMINATE`), and it allows
+a `gyroscope_mode` of 1, since `GYROMODE` is labeled as given (11497's 2008 WFPC2 files,
+and most programs since HST went to one gyroscope in mid-2024); 1.1.0.0 accepted
+neither. The version appears in every template, in
 `hst_helper` (`INFORMATION_MODEL_VERSION` and the schema collection's `*_LIDVID`s), in
 `xml/`, and in `validate-pdart`; change them together. Reference types follow the product class:
 `Product_Ancillary` labels use `ancillary_to_*`, and observational products refer to

@@ -226,3 +226,23 @@ def test_finalize_backs_up_the_report_first(monkeypatch):
     fhb.finalize_hst_bundle(7885)
     assert calls[0] == 'backup_validation_report'
     assert calls[-1] == 'run_validation'
+
+
+def test_labels_cite_the_hst_dictionary_they_are_validated_against():
+    from hst_pipeline import hst_helper
+
+    script, names = _validate_pdart_schemas()
+    hst_names = {name for name in names if name.startswith('PDS4_HST_')}
+    assert hst_names == {f'PDS4_HST_{hst_helper.HST_SHORT_VERSION}.xsd',
+                         f'PDS4_HST_{hst_helper.HST_SHORT_VERSION}.sch'}
+
+    template = os.path.join(os.path.dirname(script), 'templates', 'PRODUCT_LABEL.lblx')
+    with open(template) as f:
+        cited = set(re.findall(r'PDS4_HST_\w+\.(?:xsd|sch)', f.read()))
+    assert cited == hst_names
+
+    # The schema collection names the same release: 1M00_1200 is HST 1.2.0.0
+    root = ET.parse(os.path.join(os.path.dirname(script), 'xml',
+                                 f'PDS4_HST_{hst_helper.HST_SHORT_VERSION}.xsd')).getroot()
+    ldd_version = root.get('version').rpartition('.')[0]          # '1.2.0'
+    assert hst_helper.HST_LIDVID.endswith(f'_{ldd_version}::1.0')
