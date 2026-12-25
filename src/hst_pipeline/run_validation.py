@@ -14,6 +14,8 @@ from hst_pipeline.hst_helper.fs_utils import (backup_file,
                                               get_formatted_proposal_id,
                                               file_md5)
 
+# A context product label, context/<type>/<name>_<vid>.lblx (see finalize_context)
+_CONTEXT_PRODUCT_PATH = re.compile(r'context/([a-z_]+)/(.+)_(\d+\.\d+)\.lblx')
 CM_FNAME = 'checksum.manifest.txt'
 TM_FNAME = 'transfer.manifest.txt'
 
@@ -174,12 +176,16 @@ def create_manifest_files(proposal_id, logger):
             file_path = os.path.join(root, name)
             file_logical_path = os.path.relpath(file_path, deliverable_path)
             cm_files_li.add((file_path, file_logical_path))
-            if 'bundle' in file_logical_path:
+            if match := _CONTEXT_PRODUCT_PATH.fullmatch(file_logical_path):
+                # A context product's own LIDVID, in PDS's context bundle
+                (ctxt_type, name, vid) = match.groups()
+                lidvid = f'urn:nasa:pds:context:{ctxt_type}:{name}::{vid}'
+            elif 'bundle' in file_logical_path:
                 lidvid = f'{lidvid_prefix}::{VID}'
             elif 'collection' in file_logical_path:
                 col_name, _, _ = file_logical_path.partition('/')
                 lidvid = f'{lidvid_prefix}:{col_name}::{VID}'
-            elif 'individual' not in file_logical_path:
+            else:
                 try:
                     col_name, _, fname = file_logical_path.rpartition('.')[0].split('/')
                 except ValueError: #pragma: no cover

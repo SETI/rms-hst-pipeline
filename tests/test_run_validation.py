@@ -52,6 +52,28 @@ def test_manifests_list_paths_relative_to_bundle(tmp_path, monkeypatch):
     ]
 
 
+def test_transfer_manifest_gives_context_products_their_own_lidvids(tmp_path,
+                                                                    monkeypatch):
+    monkeypatch.setitem(fs_utils.__dict__, 'HST_DIR', {'bundles': str(tmp_path)})
+    bundle = tmp_path / 'hst_07885-deliverable' / 'hst_07885'
+    _write(bundle / 'context' / 'collection_context.lblx')
+    _write(bundle / 'context' / 'investigation' / 'individual.hst_07885_1.0.lblx')
+    _write(bundle / 'context' / 'target' / 'trans-neptunian_object.486958_arrokoth_1.0.lblx')
+
+    run_validation.create_manifest_files(7885, None)
+
+    transfers = [line.split() for line in
+                 (tmp_path / 'hst_07885-deliverable' / run_validation.TM_FNAME)
+                 .read_text().splitlines()]
+    assert transfers == [         # sorted by LIDVID
+        ['urn:nasa:pds:context:investigation:individual.hst_07885::1.0',
+         'context/investigation/individual.hst_07885_1.0.lblx'],
+        ['urn:nasa:pds:context:target:trans-neptunian_object.486958_arrokoth::1.0',
+         'context/target/trans-neptunian_object.486958_arrokoth_1.0.lblx'],
+        ['urn:nasa:pds:hst_07885:context::1.0', 'context/collection_context.lblx'],
+    ]
+
+
 def test_context_json_is_written_where_validation_reads_it(tmp_path, monkeypatch):
     # create_target_label writes the file and run_validation passes the same path to
     # validate-pdart, whatever the current directory is.

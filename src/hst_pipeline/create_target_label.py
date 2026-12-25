@@ -13,6 +13,7 @@ import pdslogger
 import requests
 from defusedxml import ElementTree
 
+from hst_pipeline.finalize_context import TARGET_DIR
 from hst_pipeline.hst_helper.fs_utils import (get_context_products_path,
                                               get_deliverable_path)
 from hst_pipeline.hst_helper.general_utils import create_collection_label
@@ -101,7 +102,7 @@ def create_target_label(proposal_id, data_dict, logger=None):
                 break
         # Create target label under context folder if it doesn't exist in PDS page.
         if not is_target_label_exists:
-            label_filename = f'{target}_{TARGET_LABEL_VID}{LABEL_SUFFIX}'
+            label_filename = f'{TARGET_DIR}/{target}_{TARGET_LABEL_VID}{LABEL_SUFFIX}'
             target_data_dict = {
                 'target': target_info,
                 'label_date': data_dict['label_date']

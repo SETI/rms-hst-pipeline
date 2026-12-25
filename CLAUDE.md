@@ -255,9 +255,14 @@ which is how stale copies are recognized. The LIDs of the copied labels are list
 `collection.csv` as secondary members (`S,<lid>`, no VID). Every member of the context collection
 (`collection_context.csv`) is likewise secondary and listed by LID alone, so it means the
 latest registered version: the instruments, the instrument host, the investigation, and
-the targets, even a target label written into `context/` for a target PDS hasn't
+the targets, even a target label written into the bundle for a target PDS hasn't
 registered (`create_target_label`), since its LID puts its primary collection in PDS's
-own `urn:nasa:pds:context`. Handbooks no longer selected
+own `urn:nasa:pds:context`. As in PDS's context bundle, each context product label in
+`context/` is in a subdirectory named for the type in its LID and is named for the rest
+of its LID and its version: `context/investigation/individual.hst_<nnnnn>_1.0.lblx`,
+`context/target/comet.2i_borisov_1.0.lblx` (`finalize_context`). The transfer manifest
+lists them by those LIDVIDs. Finalizing removes the context product labels of an
+earlier finalize, including those of the old flat layout, before writing them again. Handbooks no longer selected
 are removed on the next finalize. The tests pass `handbooks_dir` explicitly, using
 `tests/utils.make_handbooks_dir()`. The bundle, data collection, and product labels refer
 to each instrument's two handbooks by LID (`hst_helper.HANDBOOK_LID`, e.g.,

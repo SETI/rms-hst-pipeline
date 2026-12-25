@@ -87,6 +87,8 @@ def create_xml_label(template_path, label_path, data_dict, logger):
     PdsTemplate.set_logger(logger)
 
     logger.info('Insert data to the label template')
+    if label_dir := os.path.dirname(label_path):
+        os.makedirs(label_dir, exist_ok=True)
     TEMPLATE.write(data_dict, label_path)
     if TEMPLATE.error_count == 1:
         logger.error('1 error encountered', label_path)

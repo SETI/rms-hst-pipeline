@@ -140,7 +140,7 @@ def test_create_target_label_once_per_lid(monkeypatch):
                  'label_date': '2026-11-24'}
     ctl.create_target_label(12245, data_dict, None)
 
-    assert labels == ['planetary_system.uranus_system_1.0.lblx']
+    assert labels == ['target/planetary_system.uranus_system_1.0.lblx']
     assert added == [system]
 
 

@@ -125,6 +125,31 @@ class TestLabelCreationsWithDataDict:
         assert_golden_file_equal(f'{TEST_COPIES_DIR}/test_investigation_label.golden.lblx',
                                  calculated_contents)
 
+    # Test that the investigation label goes in context/investigation/, named like the
+    # labels of PDS's context bundle, and that the labels of an earlier finalize go
+    @pytest.mark.parametrize('p_id', [('7885')])
+    def test_finalize_hst_context_directory_layout(self, p_id):
+        _, context_dir = create_col_dir_in_bundle(p_id, 'context', True)
+        stale = [f'{context_dir}/individual.hst_07885.lblx',          # the old layout
+                 f'{context_dir}/comet.2i_borisov_1.0.lblx',
+                 f'{context_dir}/target/planet.saturn_1.0.lblx']
+        for path in stale:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, 'w') as f:
+                f.write('stale')
+
+        data_dict = {**self.data_dict, 'collection_name': 'context',
+                     'csv_filename': 'collection_context.csv'}
+        ctxt_col_lbl, inv_lbl = finalize_hst_context_directory(p_id, data_dict, None,
+                                                               True)
+
+        assert inv_lbl == f'{context_dir}/investigation/individual.hst_07885_1.0.lblx'
+        assert ctxt_col_lbl == f'{context_dir}/collection_context.lblx'
+        found = sorted(os.path.relpath(os.path.join(root, name), context_dir)
+                       for root, _, names in os.walk(context_dir) for name in names)
+        assert found == ['collection_context.csv', 'collection_context.lblx',
+                         'investigation/individual.hst_07885_1.0.lblx']
+
     # Test document colleciton label creation
     @pytest.mark.parametrize('p_id', [('7885')])
     def test_finalize_hst_document_directory_doc_col_lbl(self, p_id):
