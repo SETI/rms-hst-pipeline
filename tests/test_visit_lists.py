@@ -109,5 +109,10 @@ def test_one_download_shares_one_backup_time(tmp_path, monkeypatch):
     times = []
     monkeypatch.setattr(get_program_info, 'is_proposal_file_retrieved',
                         lambda pid, url, fp, logger=None, now=None: times.append(now))
+    # No proposal file is saved, so the MAST proposal page is fetched too, with the same
+    # time; it's stubbed out so that the test doesn't go to MAST
+    monkeypatch.setattr(get_program_info, 'download_mast_proposal_page',
+                        lambda pid, d, logger=None, now=None: times.append(now))
     get_program_info.download_proposal_files(10782, str(tmp_path))
-    assert len(times) >= 3 and len(set(times)) == 1
+    assert len(times) == len(get_program_info.DOCUMENT_EXT) + 1
+    assert len(set(times)) == 1
