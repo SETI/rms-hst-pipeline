@@ -9,6 +9,7 @@ import json
 import os
 
 import pytest
+from pdstemplate import PdsTemplate
 
 import hst_pipeline
 from hst_pipeline import create_target_label as ctl
@@ -142,6 +143,26 @@ def test_create_target_label_once_per_lid(monkeypatch):
 
     assert labels == ['target/planetary_system.uranus_system_1.0.lblx']
     assert added == [system]
+
+
+@pytest.mark.parametrize('description', ['', 'A comet discovered in 2019. ' * 6])
+def test_target_label_description_is_indented_inside_target(description):
+    # <description> is a child of <Target>, so it's indented like <name> and <type>, and
+    # its text one level further, every line of it.
+    template = PdsTemplate(os.path.join(TEMPLATE_DIR, ctl.TARGET_LABEL_TEMPLATE))
+    target = {'name': '2I/Borisov', 'type': 'Comet', 'alternate_designations': [],
+              'lid': 'urn:nasa:pds:context:target:comet.2i_borisov',
+              'description': description}
+    lines = template.generate({'target': target, 'label_date': '2026-12-26'}).split('\n')
+    body = lines[lines.index('    <Target>') + 1:lines.index('    </Target>')]
+    if description:
+        assert body[2] == '        <description>'
+        assert body[-1] == '        </description>'
+        text = body[3:-1]
+        assert len(text) > 1
+        assert all(line.startswith(' ' * 12) and line[12] != ' ' for line in text)
+    else:
+        assert body[2:] == ['        <description>none</description>']
 
 
 @pytest.mark.parametrize('template', ['PRODUCT_LABEL.lblx',

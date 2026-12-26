@@ -32,12 +32,12 @@
     <Target>
         <name>$target['name']$</name>
         <type>$target['type']$</type>
-        $IF(len(target['description']))
-            <description>
-                $WRAP(12, 90, target['description'].strip())$
-            </description>
-        $ELSE_IF(len(target['description']) == 0)
-            <description>none</description>
-        $END_IF
+    $IF(len(target['description']))
+        <description>
+            $WRAP(12, 90, target['description'].strip())$
+        </description>
+    $ELSE_IF(len(target['description']) == 0)
+        <description>none</description>
+    $END_IF
     </Target>
 </Product_Context>
