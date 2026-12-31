@@ -19,6 +19,11 @@ _CONTEXT_PRODUCT_PATH = re.compile(r'context/([a-z_]+)/(.+)_(\d+\.\d+)\.lblx')
 CM_FNAME = 'checksum.manifest.txt'
 TM_FNAME = 'transfer.manifest.txt'
 
+# Files and directories whose names begin with a dot are invisible ones that the system
+# or an application leaves behind (the Finder's .DS_Store, AppleDouble ._ files,
+# .Spotlight-V100), never part of the bundle; the manifests leave them out.
+HIDDEN_PREFIX = '.'
+
 HST_DIR = os.path.dirname(os.path.abspath(__file__))
 VALIDATE_PDART = os.path.join(HST_DIR, 'validate-pdart')
 
@@ -151,6 +156,9 @@ def log_validation_report(report_path, logger):
 def create_manifest_files(proposal_id, logger):
     """With a given proposal id, create checksum manifest and transfer manifest files.
 
+    Invisible files, and every file in an invisible directory, are left out of both
+    (HIDDEN_PREFIX).
+
     Inputs:
         proposal_id    a proposal id.
         logger         pdslogger to use; None for default EasyLogger.
@@ -172,7 +180,10 @@ def create_manifest_files(proposal_id, logger):
     formatted_proposal_id = get_formatted_proposal_id(proposal_id)
     lidvid_prefix = f'urn:nasa:pds:hst_{formatted_proposal_id}'
     for root, dirs, files in os.walk(deliverable_path, topdown=True):
+        dirs[:] = [d for d in dirs if not d.startswith(HIDDEN_PREFIX)]
         for name in files:
+            if name.startswith(HIDDEN_PREFIX):
+                continue
             file_path = os.path.join(root, name)
             file_logical_path = os.path.relpath(file_path, deliverable_path)
             cm_files_li.add((file_path, file_logical_path))
@@ -189,7 +200,7 @@ def create_manifest_files(proposal_id, logger):
                 try:
                     col_name, _, fname = file_logical_path.rpartition('.')[0].split('/')
                 except ValueError: #pragma: no cover
-                    continue # ignore files like .DS_Store
+                    continue # ignore a file outside any collection's directory
                 lidvid = f'{lidvid_prefix}:{col_name}:{fname}::{VID}'
             tm_files_li.add((lidvid, file_logical_path))
 

@@ -52,6 +52,31 @@ def test_manifests_list_paths_relative_to_bundle(tmp_path, monkeypatch):
     ]
 
 
+def test_manifests_leave_out_invisible_files(tmp_path, monkeypatch):
+    monkeypatch.setitem(fs_utils.__dict__, 'HST_DIR', {'bundles': str(tmp_path)})
+    bundle = tmp_path / 'hst_07885-deliverable' / 'hst_07885'
+    _write(bundle / 'bundle.lblx')
+    _write(bundle / '.DS_Store')
+    _write(bundle / 'data_nicmos_raw' / '.DS_Store')
+    _write(bundle / 'data_nicmos_raw' / 'visit_01' / 'n4wl01xdq_raw.lblx')
+    _write(bundle / 'data_nicmos_raw' / 'visit_01' / '._n4wl01xdq_raw.lblx')
+    _write(bundle / '.Spotlight-V100' / 'Store-V2' / 'store.db')
+
+    run_validation.create_manifest_files(7885, None)
+
+    program_dir = tmp_path / 'hst_07885-deliverable'
+    checksums = (program_dir / run_validation.CM_FNAME).read_text().splitlines()
+    assert [line.split('  ')[1] for line in checksums] == [
+        'bundle.lblx',
+        'data_nicmos_raw/visit_01/n4wl01xdq_raw.lblx',
+    ]
+    transfers = (program_dir / run_validation.TM_FNAME).read_text().splitlines()
+    assert [line.split()[1] for line in transfers] == [
+        'bundle.lblx',
+        'data_nicmos_raw/visit_01/n4wl01xdq_raw.lblx',
+    ]
+
+
 def test_transfer_manifest_gives_context_products_their_own_lidvids(tmp_path,
                                                                     monkeypatch):
     monkeypatch.setitem(fs_utils.__dict__, 'HST_DIR', {'bundles': str(tmp_path)})
